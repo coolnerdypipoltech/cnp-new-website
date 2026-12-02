@@ -1,0 +1,608 @@
+/**
+ * Canvas renderer. Everything is a simple shape on purpose (placeholder art):
+ * swap the draw* methods for sprites later without touching the game logic.
+ *
+ * Draws in logical coordinates (VIEW_W x VIEW_H); the engine scales the
+ * context to the real canvas size.
+ */
+
+import {
+  FLOOR_Y,
+  STAGE_LEN,
+  UNIT,
+  VIEW_H,
+  VIEW_W,
+} from "./config.js";
+
+const FONT = '"Horizon", "Arial Black", Impact, sans-serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const ACID = [226, 255, 13];
+const INK = [10, 6, 24];
+
+// Per-stage palettes, built from the CNP brand colours. [r, g, b]
+const PALETTES = [
+  {
+    bgTop: [22, 8, 56], bgBot: [62, 26, 140], glow: [130, 12, 234],
+    block: [12, 6, 34], edge: [140, 124, 255], spike: [249, 92, 75], spikeEdge: [255, 214, 205],
+  },
+  {
+    bgTop: [2, 26, 18], bgBot: [0, 96, 54], glow: [0, 191, 99],
+    block: [2, 14, 9], edge: [70, 235, 150], spike: [209, 66, 164], spikeEdge: [255, 200, 240],
+  },
+  {
+    bgTop: [40, 6, 32], bgBot: [128, 20, 98], glow: [209, 66, 164],
+    block: [22, 4, 17], edge: [255, 128, 220], spike: [40, 146, 251], spikeEdge: [200, 230, 255],
+  },
+  {
+    bgTop: [4, 20, 46], bgBot: [14, 76, 150], glow: [40, 146, 251],
+    block: [3, 11, 26], edge: [110, 190, 255], spike: [249, 92, 75], spikeEdge: [255, 214, 205],
+  },
+  {
+    bgTop: [46, 10, 7], bgBot: [140, 40, 26], glow: [249, 92, 75],
+    block: [24, 5, 4], edge: [255, 150, 130], spike: [240, 240, 240], spikeEdge: [255, 255, 255],
+  },
+  {
+    bgTop: [28, 6, 50], bgBot: [96, 22, 180], glow: [130, 12, 234],
+    block: [15, 4, 30], edge: [190, 120, 255], spike: [0, 191, 99], spikeEdge: [190, 255, 220],
+  },
+];
+
+const PORTAL_COLORS = {
+  cube: [0, 191, 99],
+  ship: [209, 66, 164],
+  ufo: [40, 146, 251],
+};
+
+const col = (c, a = 1) =>
+  `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const clonePal = (p) =>
+  Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v.slice()]));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const hash = (n) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+const pad6 = (n) => String(Math.max(0, Math.floor(n))).padStart(6, "0");
+
+export class Renderer {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.pal = clonePal(PALETTES[0]);
+    this.target = PALETTES[0];
+    this.scratch = [];
+  }
+
+  setStage(stage) {
+    this.target = PALETTES[((stage % PALETTES.length) + PALETTES.length) % PALETTES.length];
+  }
+
+  /** Ease the current palette towards the stage's palette. */
+  update(dt) {
+    const k = 1 - Math.exp(-2.2 * dt);
+    for (const key of Object.keys(this.pal)) {
+      const a = this.pal[key];
+      const b = this.target[key];
+      for (let i = 0; i < 3; i++) a[i] += (b[i] - a[i]) * k;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+
+  draw(f) {
+    const { ctx } = this;
+    ctx.save();
+    if (f.shakeX || f.shakeY) ctx.translate(f.shakeX, f.shakeY);
+
+    this.drawBackground(f);
+    if (f.attract) {
+      this.drawAttractGround(f);
+      this.drawCubeShape(f.attractX, f.attractY, f.attractRot);
+    } else {
+      this.drawWorld(f);
+      this.drawParticles(f);
+      if (!f.sim.dead) this.drawPlayer(f);
+    }
+    ctx.restore();
+
+    if (f.flash > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${clamp(f.flash, 0, 1) * 0.55})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    this.drawVignette();
+    if (!f.attract) this.drawHud(f);
+    this.drawOverlays(f);
+  }
+
+  // ---- background -----------------------------------------------------------
+
+  drawBackground(f) {
+    const { ctx, pal } = this;
+    const g = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
+    g.addColorStop(0, col(pal.bgTop));
+    g.addColorStop(1, col(pal.bgBot));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // big soft sun
+    const sx = VIEW_W * 0.72 - f.camX * UNIT * 0.02;
+    const sg = ctx.createRadialGradient(sx, 190, 10, sx, 190, 260);
+    sg.addColorStop(0, col(pal.glow, 0.55));
+    sg.addColorStop(1, col(pal.glow, 0));
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // two parallax skylines
+    this.layer(f.camX, 0.12, 110, 90, 320, col(pal.glow, 0.13), 11);
+    this.layer(f.camX, 0.3, 70, 40, 200, col(pal.glow, 0.2), 53);
+
+    // speed streaks
+    const sp = clamp(((f.speed || 9) - 9) / 7, 0, 1);
+    if (sp > 0.02) {
+      ctx.fillStyle = `rgba(255,255,255,${0.06 + sp * 0.1})`;
+      const off = f.camX * UNIT * 1.6;
+      for (let i = 0; i < 9; i++) {
+        const y = 40 + hash(i * 3.1) * (FLOOR_Y - 80);
+        const len = 60 + hash(i * 7.7) * 160 * (0.4 + sp);
+        const x = ((hash(i * 1.9) * (VIEW_W + 400) - off * (0.8 + hash(i) * 0.6)) % (VIEW_W + 400));
+        const px = x < -len ? x + VIEW_W + 400 : x;
+        ctx.fillRect(px, y, len, 2);
+      }
+    }
+  }
+
+  layer(camX, speed, w, minH, maxH, color, seed) {
+    const { ctx } = this;
+    const off = camX * UNIT * speed;
+    const first = Math.floor(off / w);
+    const count = Math.ceil(VIEW_W / w) + 2;
+    ctx.fillStyle = color;
+    for (let i = first; i < first + count; i++) {
+      const h = minH + hash(i + seed) * (maxH - minH);
+      ctx.fillRect(i * w - off, FLOOR_Y - h, w - 8, h);
+    }
+  }
+
+  drawVignette() {
+    const { ctx } = this;
+    const g = ctx.createRadialGradient(
+      VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45,
+      VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.62,
+    );
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,0.45)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  // ---- world ----------------------------------------------------------------
+
+  drawAttractGround(f) {
+    this.floorSpan(f.camX - 2, f.camX + VIEW_W / UNIT + 2, f.camX, false, false);
+  }
+
+  drawWorld(f) {
+    const x0 = f.camX - 2;
+    const x1 = f.camX + VIEW_W / UNIT + 2;
+    const list = f.world.near(x0, x1, this.scratch);
+
+    // floors, merging neighbouring chunks into one span
+    let a = null;
+    let b = 0;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.t !== "floor") continue;
+      if (a !== null && o.x <= b + 0.01) {
+        b = Math.max(b, o.x + o.w);
+      } else {
+        if (a !== null) this.floorSpan(a, b, f.camX, a > x0, b < x1);
+        a = o.x;
+        b = o.x + o.w;
+      }
+    }
+    if (a !== null) this.floorSpan(a, b, f.camX, a > x0, b < x1);
+
+    if (f.sim.ceil < 12.5) this.drawCeiling(f);
+
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.t === "block") this.drawBlock(o, f.camX);
+    }
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.t === "pad") this.drawPad(o, f);
+      else if (o.t === "spike") this.drawSpike(o, f.camX);
+      else if (o.t === "portal") this.drawPortal(o, f);
+    }
+  }
+
+  floorSpan(xa, xb, camX, edgeL, edgeR) {
+    const { ctx, pal } = this;
+    const px0 = clamp((xa - camX) * UNIT, -20, VIEW_W + 20);
+    const px1 = clamp((xb - camX) * UNIT, -20, VIEW_W + 20);
+    if (px1 <= px0) return;
+    ctx.fillStyle = col(pal.block);
+    ctx.fillRect(px0, FLOOR_Y, px1 - px0, VIEW_H - FLOOR_Y + 4);
+
+    // tile lines that scroll with the world
+    ctx.strokeStyle = col(pal.edge, 0.16);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const first = Math.ceil(xa);
+    for (let x = first; x < xb; x++) {
+      const px = (x - camX) * UNIT;
+      if (px < px0 - 1 || px > px1 + 1) continue;
+      ctx.moveTo(px, FLOOR_Y);
+      ctx.lineTo(px, VIEW_H);
+    }
+    ctx.moveTo(px0, FLOOR_Y + UNIT);
+    ctx.lineTo(px1, FLOOR_Y + UNIT);
+    ctx.stroke();
+
+    // glowing top edge
+    ctx.fillStyle = col(pal.edge, 0.9);
+    ctx.fillRect(px0, FLOOR_Y - 2, px1 - px0, 4);
+    ctx.fillStyle = col(pal.edge, 0.18);
+    ctx.fillRect(px0, FLOOR_Y + 2, px1 - px0, 18);
+
+    // pit walls
+    ctx.fillStyle = col(pal.edge, 0.9);
+    if (edgeL) ctx.fillRect(px0 - 2, FLOOR_Y - 2, 4, VIEW_H);
+    if (edgeR) ctx.fillRect(px1 - 2, FLOOR_Y - 2, 4, VIEW_H);
+  }
+
+  drawCeiling(f) {
+    const { ctx, pal } = this;
+    const cy = FLOOR_Y - f.sim.ceil * UNIT;
+    if (cy <= 0) return;
+    ctx.fillStyle = col(pal.block);
+    ctx.fillRect(0, 0, VIEW_W, cy);
+    ctx.strokeStyle = col(pal.edge, 0.16);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = Math.floor(f.camX); x < f.camX + VIEW_W / UNIT + 1; x++) {
+      const px = (x - f.camX) * UNIT;
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, cy);
+    }
+    ctx.stroke();
+    ctx.fillStyle = col(pal.edge, 0.9);
+    ctx.fillRect(0, cy - 2, VIEW_W, 4);
+    ctx.fillStyle = col(pal.edge, 0.18);
+    ctx.fillRect(0, cy - 20, VIEW_W, 18);
+  }
+
+  drawBlock(o, camX) {
+    const { ctx, pal } = this;
+    const x = (o.x - camX) * UNIT;
+    const w = o.w * UNIT;
+    const top = FLOOR_Y - (o.y + o.h) * UNIT;
+    const h = o.h * UNIT;
+    if (x > VIEW_W || x + w < 0 || top > VIEW_H || top + h < 0) return;
+
+    ctx.fillStyle = col(pal.block);
+    ctx.fillRect(x, top, w, h);
+
+    // one inset square per unit cell, like tiles
+    ctx.strokeStyle = col(pal.edge, 0.3);
+    ctx.lineWidth = 2;
+    const cw = Math.ceil(o.w);
+    const ch = Math.ceil(o.h);
+    const j0 = Math.max(0, Math.floor((-top) / UNIT));
+    const j1 = Math.min(ch, Math.ceil((VIEW_H - top) / UNIT));
+    ctx.beginPath();
+    for (let j = j0; j < j1; j++) {
+      for (let i = 0; i < cw; i++) {
+        const cx = x + i * UNIT;
+        const cy = top + h - (j + 1) * UNIT;
+        ctx.rect(cx + 7, cy + 7, Math.min(UNIT, w - i * UNIT) - 14, UNIT - 14);
+      }
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = col(pal.edge, 0.95);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1.5, top + 1.5, w - 3, h - 3);
+    // brighter lid so the landing surface reads clearly
+    ctx.fillStyle = col(pal.edge, 0.95);
+    ctx.fillRect(x, top, w, 5);
+  }
+
+  drawSpike(o, camX) {
+    const { ctx, pal } = this;
+    const x = (o.x - camX) * UNIT;
+    if (x > VIEW_W || x + UNIT < 0) return;
+    const up = o.dir > 0;
+    const base = up ? FLOOR_Y - o.y * UNIT : FLOOR_Y - (o.y + o.h) * UNIT;
+    const tip = up ? base - UNIT : base + UNIT;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, base);
+    ctx.lineTo(x + UNIT - 3, base);
+    ctx.lineTo(x + UNIT / 2, tip);
+    ctx.closePath();
+    ctx.fillStyle = col(pal.spike);
+    ctx.fill();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = col(pal.spikeEdge);
+    ctx.stroke();
+    // inner shade
+    ctx.beginPath();
+    ctx.moveTo(x + 17, up ? base - 4 : base + 4);
+    ctx.lineTo(x + UNIT - 17, up ? base - 4 : base + 4);
+    ctx.lineTo(x + UNIT / 2, up ? tip + 20 : tip - 20);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.fill();
+  }
+
+  drawPad(o, f) {
+    const { ctx } = this;
+    const x = (o.x - f.camX) * UNIT;
+    if (x > VIEW_W || x + UNIT < 0) return;
+    const y = FLOOR_Y - o.y * UNIT;
+    const pulse = 0.5 + 0.5 * Math.sin(f.time * 9);
+    ctx.fillStyle = col(ACID);
+    ctx.beginPath();
+    ctx.roundRect
+      ? ctx.roundRect(x + 4, y - 16, UNIT - 8, 16, [8, 8, 0, 0])
+      : ctx.rect(x + 4, y - 16, UNIT - 8, 16);
+    ctx.fill();
+    // chevrons floating up
+    ctx.strokeStyle = col(ACID, 0.35 + pulse * 0.5);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let k = 0; k < 2; k++) {
+      const cy = y - 30 - k * 14 - pulse * 6;
+      ctx.moveTo(x + 18, cy + 8);
+      ctx.lineTo(x + UNIT / 2, cy - 2);
+      ctx.lineTo(x + UNIT - 18, cy + 8);
+    }
+    ctx.stroke();
+  }
+
+  drawPortal(o, f) {
+    const { ctx } = this;
+    const x = (o.x - f.camX) * UNIT;
+    if (x > VIEW_W + 60 || x < -60) return;
+    const c = PORTAL_COLORS[o.mode] || ACID;
+    const top = 0;
+    const bottom = FLOOR_Y;
+    const g = ctx.createLinearGradient(x - 46, 0, x + 46, 0);
+    g.addColorStop(0, col(c, 0));
+    g.addColorStop(0.5, col(c, 0.5));
+    g.addColorStop(1, col(c, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 46, top, 92, bottom - top);
+    ctx.fillStyle = col([255, 255, 255], 0.9);
+    ctx.fillRect(x - 2, top, 4, bottom - top);
+    // dashes rushing upwards
+    ctx.fillStyle = col(c, 0.95);
+    for (let i = 0; i < 9; i++) {
+      const y = bottom - (((f.time * 260 + i * 90) % (bottom + 60)) - 30);
+      ctx.fillRect(x - 20 + (i % 3) * 18, y, 6, 26);
+    }
+    // arcs
+    ctx.strokeStyle = col(c, 0.95);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(x, FLOOR_Y - 3.4 * UNIT, 34, 120, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = `700 22px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = col([255, 255, 255]);
+    ctx.fillText(o.mode === "cube" ? "◼" : o.mode === "ship" ? "▶" : "◉", x, FLOOR_Y - 3.4 * UNIT);
+  }
+
+  // ---- player ---------------------------------------------------------------
+
+  drawPlayer(f) {
+    const { sim, alpha } = f;
+    const x = sim.px + (sim.x - sim.px) * alpha;
+    const y = sim.py + (sim.y - sim.py) * alpha;
+    const px = (x - f.camX) * UNIT;
+    const py = FLOOR_Y - y * UNIT;
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(px, py);
+    if (sim.mode === "cube") {
+      ctx.rotate(f.rot);
+      this.cubeBody(0.46 * UNIT * 2);
+    } else if (sim.mode === "ship") {
+      ctx.rotate(clamp(Math.atan2(sim.vy, sim.speed * 1.2), -0.7, 0.7));
+      this.shipBody();
+    } else {
+      ctx.rotate(clamp(-sim.vy * 0.012, -0.25, 0.25));
+      this.ufoBody(f.time);
+    }
+    ctx.restore();
+  }
+
+  drawCubeShape(px, py, rot) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    this.cubeBody(0.46 * UNIT * 2);
+    ctx.restore();
+  }
+
+  cubeBody(s) {
+    const { ctx } = this;
+    const h = s / 2;
+    ctx.lineJoin = "round";
+    ctx.fillStyle = col(ACID);
+    ctx.strokeStyle = col(INK);
+    ctx.lineWidth = 5;
+    ctx.fillRect(-h, -h, s, s);
+    ctx.strokeRect(-h, -h, s, s);
+    // inner frame
+    ctx.fillStyle = "rgba(0,0,0,0.12)";
+    ctx.fillRect(-h + 9, -h + 9, s - 18, s - 18);
+    // eyes
+    ctx.fillStyle = col(INK);
+    ctx.fillRect(-h * 0.5, -h * 0.3, 11, 15);
+    ctx.fillRect(h * 0.12, -h * 0.3, 11, 15);
+    ctx.fillRect(-h * 0.45, h * 0.28, s * 0.62, 6);
+  }
+
+  shipBody() {
+    const { ctx } = this;
+    const u = UNIT;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = col(INK);
+    // cockpit cube
+    ctx.fillStyle = col(ACID);
+    ctx.fillRect(-0.34 * u, -0.5 * u, 0.5 * u, 0.5 * u);
+    ctx.strokeRect(-0.34 * u, -0.5 * u, 0.5 * u, 0.5 * u);
+    ctx.fillStyle = col(INK);
+    ctx.fillRect(-0.2 * u, -0.38 * u, 8, 10);
+    ctx.fillRect(0.02 * u, -0.38 * u, 8, 10);
+    // hull
+    ctx.beginPath();
+    ctx.moveTo(-0.52 * u, -0.1 * u);
+    ctx.lineTo(0.46 * u, -0.1 * u);
+    ctx.lineTo(0.6 * u, 0.06 * u);
+    ctx.lineTo(0.36 * u, 0.28 * u);
+    ctx.lineTo(-0.5 * u, 0.28 * u);
+    ctx.closePath();
+    ctx.fillStyle = col([209, 66, 164]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.fillRect(-0.4 * u, -0.04 * u, 0.7 * u, 6);
+  }
+
+  ufoBody(time) {
+    const { ctx } = this;
+    const u = UNIT;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = col(INK);
+    // dome
+    ctx.beginPath();
+    ctx.arc(0, -0.02 * u, 0.3 * u, Math.PI, 0);
+    ctx.closePath();
+    ctx.fillStyle = col(ACID);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = col(INK);
+    ctx.fillRect(-0.14 * u, -0.16 * u, 8, 10);
+    ctx.fillRect(0.04 * u, -0.16 * u, 8, 10);
+    // saucer
+    ctx.beginPath();
+    ctx.ellipse(0, 0.08 * u, 0.56 * u, 0.2 * u, 0, 0, Math.PI * 2);
+    ctx.fillStyle = col([40, 146, 251]);
+    ctx.fill();
+    ctx.stroke();
+    // blinking lights
+    for (let i = -1; i <= 1; i++) {
+      ctx.fillStyle = (Math.floor(time * 6) + i) % 3 === 0 ? "#fff" : col(ACID);
+      ctx.fillRect(i * 0.28 * u - 4, 0.06 * u, 8, 8);
+    }
+  }
+
+  drawParticles(f) {
+    const { ctx } = this;
+    for (const p of f.particles) {
+      const a = clamp(p.life / p.max, 0, 1);
+      const s = p.size * (p.shrink ? 0.3 + 0.7 * a : 1);
+      ctx.fillStyle = `rgba(${p.c[0]},${p.c[1]},${p.c[2]},${a})`;
+      const px = (p.x - f.camX) * UNIT;
+      const py = FLOOR_Y - p.y * UNIT;
+      if (p.rot) {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.rot);
+        ctx.fillRect(-s / 2, -s / 2, s, s);
+        ctx.restore();
+      } else {
+        ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      }
+    }
+  }
+
+  // ---- HUD + overlays -------------------------------------------------------
+
+  drawHud(f) {
+    const { ctx } = this;
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText("SCORE", 36, 26);
+    ctx.fillStyle = "#fff";
+    ctx.font = `700 40px ${MONO}`;
+    ctx.fillText(pad6(f.score), 34, 46);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText("BEST", VIEW_W - 130, 26);
+    ctx.fillStyle = col(ACID);
+    ctx.font = `700 28px ${MONO}`;
+    ctx.fillText(pad6(Math.max(f.best, f.score)), VIEW_W - 130, 48);
+
+    // stage label + progress to the next stage
+    const stage = f.stage;
+    const frac = clamp((f.dist % STAGE_LEN) / STAGE_LEN, 0, 1);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`STAGE ${stage + 1}`, VIEW_W / 2, 26);
+    const bw = 220;
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(VIEW_W / 2 - bw / 2, 52, bw, 6);
+    ctx.fillStyle = col(ACID);
+    ctx.fillRect(VIEW_W / 2 - bw / 2, 52, bw * frac, 6);
+  }
+
+  drawOverlays(f) {
+    const { ctx } = this;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (f.banner && f.banner.t > 0) {
+      const a = clamp(f.banner.t / 0.6, 0, 1) * clamp((1.8 - f.banner.t) / 0.25, 0, 1);
+      const scale = 1 + (1.8 - f.banner.t) * 0.04;
+      ctx.save();
+      ctx.translate(VIEW_W / 2, 210);
+      ctx.scale(scale, scale);
+      ctx.font = `700 64px ${FONT}`;
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = `rgba(10,6,24,${a})`;
+      ctx.strokeText(f.banner.text, 0, 0);
+      ctx.fillStyle = `rgba(226,255,13,${a})`;
+      ctx.fillText(f.banner.text, 0, 0);
+      ctx.restore();
+    }
+
+    if (f.hint && f.hint.t > 0) {
+      const a = clamp(f.hint.t / 0.5, 0, 1);
+      ctx.font = `700 26px ${FONT}`;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = `rgba(10,6,24,${a})`;
+      ctx.strokeText(f.hint.text, VIEW_W / 2, 330);
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fillText(f.hint.text, VIEW_W / 2, 330);
+    }
+
+    if (f.countdown > 0) {
+      const n = Math.ceil(f.countdown);
+      const frac = f.countdown - Math.floor(f.countdown || 0.0001);
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.save();
+      ctx.translate(VIEW_W / 2, VIEW_H / 2);
+      ctx.scale(1 + (1 - frac) * 0.25, 1 + (1 - frac) * 0.25);
+      ctx.font = `700 150px ${FONT}`;
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = col(INK);
+      ctx.strokeText(String(n), 0, 0);
+      ctx.fillStyle = col(ACID);
+      ctx.fillText(String(n), 0, 0);
+      ctx.restore();
+    }
+  }
+}

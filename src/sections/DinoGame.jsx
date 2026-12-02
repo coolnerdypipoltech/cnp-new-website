@@ -1,210 +1,324 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { Unity, useUnityContext } from "react-unity-webgl";
-const PU = process.env.PUBLIC_URL;
+import { GAME_TITLE } from "../game/config";
+import { GameEngine } from "../game/engine";
+import leaderboard from "../game/leaderboard";
+import {
+  GameOverScreen,
+  NameEntry,
+  PauseScreen,
+  ScoresScreen,
+  TitleScreen,
+} from "../game/ui/ArcadePanels";
+import "./DinoGame.css";
+
+const JUMP_KEYS = new Set(["Space", "ArrowUp", "KeyW"]);
+const isTypingTarget = (t) =>
+  t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+const isButtonTarget = (t) => t && (t.tagName === "BUTTON" || t.tagName === "A");
+
+/**
+ * Endless runner (Geometry Dash style) rendered on a canvas.
+ *
+ *   src/game/*          engine, simulation, level generator, leaderboard
+ *   src/game/ui/*       arcade panels (title, pause, game over, name entry, scores)
+ *
+ * This component only wires the DOM (layout, input, overlays) to the engine.
+ */
 export default function DinoGame() {
   const navigate = useNavigate();
-  const [finishLoading, setFinishLoading] = useState(false);
-  const { unityProvider, isLoaded, loadingProgression, sendMessage, addEventListener, removeEventListener } =
-    useUnityContext({
-      loaderUrl: `${PU}/Build/Build.loader.js`,
-      dataUrl: `${PU}/Build/Build.data`,
-      frameworkUrl: `${PU}/Build/Build.framework.js`,
-      codeUrl: `${PU}/Build/Build.wasm`,
+  const stageRef = useRef(null);
+  const canvasRef = useRef(null);
+  const engineRef = useRef(null);
+
+  // menu | playing | paused | dying | gameover | entry | scores
+  const [phase, setPhase] = useState("menu");
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  const [entries, setEntries] = useState([]);
+  const [result, setResult] = useState(null);
+  const [savedId, setSavedId] = useState(null);
+  const [scoresFromRun, setScoresFromRun] = useState(false);
+  const scoresFromRunRef = useRef(scoresFromRun);
+  scoresFromRunRef.current = scoresFromRun;
+  const [portrait, setPortrait] = useState(false);
+  const [rotateDismissed, setRotateDismissed] = useState(false);
+  const [touch] = useState(
+    () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches,
+  );
+
+  const best = entries.length ? entries[0].score : 0;
+
+  // ---- engine lifecycle ----------------------------------------------------
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const stage = stageRef.current;
+    let alive = true;
+
+    const engine = new GameEngine(canvas, {
+      touch,
+      reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+      onState: (s) => {
+        if (!alive) return;
+        if (s === "playing" || s === "countdown") setPhase("playing");
+        else if (s === "paused") setPhase("paused");
+        else if (s === "dead") setPhase("dying");
+        else if (s === "menu") setPhase("menu");
+      },
+      onGameOver: async (res) => {
+        if (!alive) return;
+        setResult(res);
+        setSavedId(null);
+        const top = await leaderboard.getTop();
+        if (!alive) return;
+        setEntries(top);
+        engine.setBest(top[0]?.score ?? 0);
+        const qualifies = await leaderboard.qualifies(res.score);
+        if (!alive) return;
+        setPhase(qualifies ? "entry" : "gameover");
+      },
+    });
+    engineRef.current = engine;
+
+    const fit = () => {
+      const r = stage.getBoundingClientRect();
+      if (!r.width) return;
+      engine.resize(r.width, r.height, window.devicePixelRatio || 1);
+      // every UI size is in `em`, so one font-size scales the whole overlay
+      stage.style.fontSize = `${Math.max(9, r.width / 80)}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(stage);
+
+    leaderboard.getTop().then((top) => {
+      if (!alive) return;
+      setEntries(top);
+      engine.setBest(top[0]?.score ?? 0);
     });
 
-  const audioContextRef = useRef(null);
-  const analyserRef = useRef(null);
-  const micStreamRef = useRef(null);
-  const unityReadyRef = useRef(false);
+    return () => {
+      alive = false;
+      ro.disconnect();
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, [touch]);
 
-  const JUMP_THRESHOLD = 30;
-  
-
-  const handleGameOver = useCallback((userName, score) => {
-    navigate('/')
+  // ---- portrait phones: suggest rotating -----------------------------------
+  useEffect(() => {
+    const mq = window.matchMedia?.("(orientation: portrait) and (max-width: 700px)");
+    if (!mq) return undefined;
+    const on = () => setPortrait(mq.matches);
+    on();
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
   }, []);
 
+  // ---- actions -------------------------------------------------------------
+  const refreshScores = useCallback(async () => {
+    const top = await leaderboard.getTop();
+    setEntries(top);
+    engineRef.current?.setBest(top[0]?.score ?? 0);
+    return top;
+  }, []);
 
+  const play = useCallback(() => {
+    document.activeElement?.blur?.();
+    engineRef.current?.start();
+  }, []);
+
+  const toMenu = useCallback(() => {
+    engineRef.current?.toMenu();
+    setPhase("menu");
+  }, []);
+
+  const exit = useCallback(() => navigate("/"), [navigate]);
+
+  const openScores = useCallback(
+    async (fromRun) => {
+      await refreshScores();
+      setScoresFromRun(fromRun);
+      setPhase("scores");
+    },
+    [refreshScores],
+  );
+
+  const submitName = useCallback(
+    async (name) => {
+      const { entry, entries: top } = await leaderboard.submit(name, result.score);
+      setEntries(top);
+      setSavedId(entry.id);
+      engineRef.current?.setBest(top[0]?.score ?? 0);
+      setScoresFromRun(true);
+      setPhase("scores");
+    },
+    [result],
+  );
+
+  const skipEntry = useCallback(() => setPhase("gameover"), []);
+
+  // ---- input ---------------------------------------------------------------
   useEffect(() => {
-    addEventListener("GameOver", handleGameOver);
-    return () => {
-      removeEventListener("GameOver", handleGameOver);
-    };
-  }, [addEventListener, removeEventListener, handleGameOver]);
+    const stage = stageRef.current;
 
+    const onKeyDown = (e) => {
+      const engine = engineRef.current;
+      if (!engine || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
+      const ph = phaseRef.current;
 
-
-
-  useEffect(() => {
-    if (isLoaded && !unityReadyRef.current) {
-      setTimeout(() => {
-        unityReadyRef.current = true;
-        setTimeout(() => {
-          console.log(
-            "Set finish loading --------------------------------------",
-          );
-          setFinishLoading(true);
-        }, 1000);
-        //setupMicrophone();
-        checkTimeOfDay();
-        if (window.screen.width < 500) {
-          sendMessage("GameManager", "isMobile");
-        } else {
-          if (window.screen.width < 1000) {
-            sendMessage("GameManager", "isTablet");
-          } else {
-            sendMessage("GameManager", "isPc");
-          }
+      if (ph === "playing") {
+        if (JUMP_KEYS.has(e.code)) {
+          e.preventDefault();
+          if (!e.repeat) engine.press("key");
+        } else if (!e.repeat && (e.code === "Escape" || e.code === "KeyP")) {
+          e.preventDefault();
+          engine.pause();
         }
-      }, 1000);
-    }
-  }, [isLoaded]);
+        return;
+      }
+      if (e.repeat) return;
+      const go = e.code === "Space" || e.code === "Enter";
+      // a focused button already handles Space/Enter itself
+      if (go && isButtonTarget(e.target)) return;
 
-  useEffect(() => {
+      if (ph === "menu" && go) {
+        e.preventDefault();
+        play();
+      } else if (ph === "paused" && (go || e.code === "Escape" || e.code === "KeyP")) {
+        e.preventDefault();
+        engine.resume();
+      } else if (ph === "gameover") {
+        if (go) {
+          e.preventDefault();
+          play();
+        } else if (e.code === "Escape") toMenu();
+      } else if (ph === "scores") {
+        if (go) {
+          e.preventDefault();
+          play();
+        } else if (e.code === "Escape") {
+          if (scoresFromRunRef.current) toMenu();
+          else setPhase("menu");
+        }
+      }
+    };
+
+    const onKeyUp = (e) => {
+      if (JUMP_KEYS.has(e.code)) {
+        engineRef.current?.release("key");
+        if (phaseRef.current === "playing") e.preventDefault();
+      }
+    };
+
+    const onPointerDown = (e) => {
+      if (phaseRef.current !== "playing") return;
+      if (e.button !== undefined && e.button > 0) return;
+      if (e.target.closest?.("[data-ui]")) return;
+      e.preventDefault();
+      engineRef.current?.press(`ptr${e.pointerId}`);
+    };
+    const onPointerUp = (e) => engineRef.current?.release(`ptr${e.pointerId}`);
+    const onContextMenu = (e) => e.preventDefault();
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    stage.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    stage.addEventListener("contextmenu", onContextMenu);
     return () => {
-      if (micStreamRef.current) {
-        micStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
-      if (audioContextRef.current) {
-        //audioContextRef.current.close()
-      }
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      stage.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      stage.removeEventListener("contextmenu", onContextMenu);
     };
-  }, []);
+  }, [play, toMenu]);
 
-  const checkTimeOfDay = () => {
-    const hour = new Date().getHours();
-    if (hour >= 19) {
-      sendMessage("GameManager", "SetNight");
-    } else {
-      sendMessage("GameManager", "SetDay");
-    }
-  };
-
-
-  const setupMicrophone = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micStreamRef.current = stream;
-
-      let audioContext = audioContextRef.current;
-
-      if (audioContext === null) {
-        audioContext = new AudioContext();
-        audioContextRef.current = audioContext;
-      }
-
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 64;
-      analyserRef.current = analyser;
-
-      const source = audioContext.createMediaStreamSource(stream);
-      source.connect(analyser);
-
-      monitorNoise();
-    } catch (error) {
-      console.log("Error accessing microphone:", error);
-    }
-  };
-
-  const monitorNoise = () => {
-    if (!analyserRef.current) return;
-
-    const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
-
-    const checkNoise = () => {
-      if (!analyserRef.current) return;
-
-      analyserRef.current.getByteFrequencyData(dataArray);
-      const average =
-        dataArray.reduce((sum, value) => sum + value, 0) / dataArray.length;
-
-      if (average > JUMP_THRESHOLD) {
-        jump(average);
-      }
-
-      requestAnimationFrame(checkNoise);
-    };
-
-    checkNoise();
-  };
-
-  const jump = (average) => {
-    if (!isLoaded || !unityReadyRef.current) {
-      return;
-    }
-
-    console.log("Jump!");
-    sendMessage("Player", "SetJumpTriggerForce", average);
-  };
+  // ---- render --------------------------------------------------------------
+  const prospectiveRank =
+    result && phase === "entry"
+      ? entries.filter((e) => e.score >= result.score).length + 1
+      : null;
 
   return (
-    <div
-      style={{
-        width: "100dvw",
-        height: "100dvh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: "#000",
-        position: "relative",
-      }}
-    >
-      {/* Indicador de carga */}
-      {!finishLoading && (
-        <div
-          style={{
-            position: "absolute",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-            color: "white",
-            fontSize: "18px",
-            textAlign: "center",
-            fontFamily: "Golden Age",
-            zIndex: 999,
-          }}
-        >
-                    <div
-            style={{ width: "100%", display: "flex", justifyContent: "center", paddingBottom: "20px" }}
-          >
-            <div
-              className="social-btn_spacer"
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              <img
-                src={`${process.env.PUBLIC_URL}/assets/icons/Signal.png`}
-                alt=""
-                loading="lazy"
-              />
-            </div>
-          </div>
-          <div className="horizon">Loading...</div>
-          <div
-            className="horizon"
-            style={{ marginTop: "10px", fontSize: "24px" }}
-          >
-            {Math.round(loadingProgression * 100)}%
-          </div>
+    <div className="dg-root">
+      <div className="dg-stage" ref={stageRef}>
+        <canvas
+          ref={canvasRef}
+          className="dg-canvas"
+          role="img"
+          aria-label={`${GAME_TITLE} game`}
+        />
+        <div className="dg-crt" aria-hidden="true" />
 
+        {phase === "playing" && (
+          <button
+            type="button"
+            className="dg-pause"
+            data-ui
+            aria-label="Pause"
+            onClick={() => engineRef.current?.pause()}
+          >
+            <span />
+            <span />
+          </button>
+        )}
+
+        {phase === "menu" && (
+          <TitleScreen
+            best={best}
+            touch={touch}
+            onPlay={play}
+            onScores={() => openScores(false)}
+            onExit={exit}
+          />
+        )}
+        {phase === "paused" && (
+          <PauseScreen onResume={() => engineRef.current?.resume()} onMenu={toMenu} />
+        )}
+        {phase === "gameover" && result && (
+          <GameOverScreen
+            result={result}
+            best={best}
+            onRetry={play}
+            onScores={() => openScores(true)}
+            onMenu={toMenu}
+          />
+        )}
+        {phase === "entry" && result && (
+          <NameEntry
+            score={result.score}
+            rank={prospectiveRank}
+            onSubmit={submitName}
+            onSkip={skipEntry}
+          />
+        )}
+        {phase === "scores" && (
+          <ScoresScreen
+            entries={entries}
+            highlightId={savedId}
+            fromRun={scoresFromRun}
+            onPlay={play}
+            onBack={scoresFromRun ? toMenu : () => setPhase("menu")}
+          />
+        )}
+      </div>
+
+      {portrait && !rotateDismissed && (
+        <div className="dg-rotate">
+          <div className="dg-rotate__icon" aria-hidden="true" />
+          <p>ROTATE YOUR DEVICE</p>
+          <button type="button" className="dg-link" onClick={() => setRotateDismissed(true)}>
+            PLAY ANYWAY
+          </button>
         </div>
       )}
-
-      {/* Unity Game Canvas */}
-      <Unity
-        unityProvider={unityProvider}
-        style={{
-          width: "100%",
-          height: "100%",
-          maxWidth: "1920px",
-          maxHeight: "1080px",
-          visibility: finishLoading ? "visible" : "hidden",
-        }}
-      />
-
     </div>
   );
 }
