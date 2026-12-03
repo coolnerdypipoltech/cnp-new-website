@@ -1,17 +1,17 @@
 {
   "files": {
-    "main.css": "/cnp-new-website/static/css/main.56c8afb5.css",
-    "main.js": "/cnp-new-website/static/js/main.397de784.js",
+    "main.css": "/cnp-new-website/static/css/main.3829e0e3.css",
+    "main.js": "/cnp-new-website/static/js/main.35dc6b56.js",
     "static/js/453.c080c17e.chunk.js": "/cnp-new-website/static/js/453.c080c17e.chunk.js",
     "static/media/Montserrat-VariableFont_wght.ttf": "/cnp-new-website/static/media/Montserrat-VariableFont_wght.0ba081b76521874cf46c.ttf",
     "static/media/Horizon.otf": "/cnp-new-website/static/media/Horizon.3d45dd95383aa5807d4b.otf",
     "index.html": "/cnp-new-website/index.html",
-    "main.56c8afb5.css.map": "/cnp-new-website/static/css/main.56c8afb5.css.map",
-    "main.397de784.js.map": "/cnp-new-website/static/js/main.397de784.js.map",
+    "main.3829e0e3.css.map": "/cnp-new-website/static/css/main.3829e0e3.css.map",
+    "main.35dc6b56.js.map": "/cnp-new-website/static/js/main.35dc6b56.js.map",
     "453.c080c17e.chunk.js.map": "/cnp-new-website/static/js/453.c080c17e.chunk.js.map"
   },
   "entrypoints": [
-    "static/css/main.56c8afb5.css",
-    "static/js/main.397de784.js"
+    "static/css/main.3829e0e3.css",
+    "static/js/main.35dc6b56.js"
   ]
 }
