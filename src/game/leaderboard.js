@@ -12,6 +12,8 @@
  * default export at the bottom — nothing else in the game has to change.
  */
 
+import { pickStorage } from "./storage.js";
+
 export const MAX_ENTRIES = 10;
 export const NAME_MAX = 8;
 export const STORAGE_KEY = "cnp-dash:leaderboard:v1";
@@ -36,28 +38,6 @@ function isEntry(e) {
 }
 
 const byRank = (a, b) => b.score - a.score || a.createdAt - b.createdAt;
-
-function memoryStorage() {
-  const map = new Map();
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => void map.set(k, String(v)),
-    removeItem: (k) => void map.delete(k),
-  };
-}
-
-/** localStorage can throw (private mode, blocked cookies) — fall back to memory. */
-function pickStorage() {
-  try {
-    const ls = window.localStorage;
-    const probe = "__cnp_probe__";
-    ls.setItem(probe, "1");
-    ls.removeItem(probe);
-    return ls;
-  } catch {
-    return memoryStorage();
-  }
-}
 
 export function createLocalLeaderboard({
   storage = pickStorage(),

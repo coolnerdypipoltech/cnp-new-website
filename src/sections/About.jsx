@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState, useEffect } from "react";
-import { releaseLock, applyLock } from "../hooks/useBodyScrollLock";
+import useBodyScrollLock from "../hooks/useBodyScrollLock";
 import { useViewport } from "../context/ViewportContext";
-import SplitText from "../components/SplitText";
+
 import { gsap } from "gsap";
 import { CNP_PROJECTS } from "../data";
-import ProjectModal from "../components/ProjectModal";
-import { px } from "motion";
 
-function BtnPop({ onClick, style, children }) {
+
+
+
+function BtnPop({ onClick, style, children, selected = false }) {
   const btnRef = useRef(null);
   const circleRef = useRef(null);
   const labelRef = useRef(null);
@@ -89,6 +90,17 @@ function BtnPop({ onClick, style, children }) {
     return () => window.removeEventListener("resize", layout);
   }, []);
 
+  useEffect(() => {
+    const tl = tlRef.current;
+    if (!tl) return;
+    tweenRef.current?.kill();
+    tweenRef.current = tl.tweenTo(selected ? tl.duration() : 0, {
+      duration: selected ? 0.3 : 0.2,
+      ease: "power3.easeOut",
+      overwrite: "auto",
+    });
+  }, [selected]);
+
   const handleEnter = () => {
     const tl = tlRef.current;
     if (!tl) return;
@@ -101,6 +113,7 @@ function BtnPop({ onClick, style, children }) {
   };
 
   const handleLeave = () => {
+    if (selected) return;
     const tl = tlRef.current;
     if (!tl) return;
     tweenRef.current?.kill();
@@ -116,7 +129,7 @@ function BtnPop({ onClick, style, children }) {
       ref={btnRef}
       className="btn-pop"
       onClick={onClick}
-      style={style}
+      style={selected ? { ...style, border: "none" } : style}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
     >
@@ -137,13 +150,177 @@ function BtnPop({ onClick, style, children }) {
   );
 }
 
+function VideoControls({
+  videoWrapRef,
+  videoRef,
+  isPlaying,
+  isMuted,
+  volume,
+  isFullscreen,
+  currentTime,
+  duration,
+  onTogglePlay,
+  onToggleMute,
+  onVolumeChange,
+  onToggleFullscreen,
+  onSeek,
+}) {
+  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+
+  return (
+    <div className="video-controls" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        className="video-control-btn"
+        onClick={onTogglePlay}
+        aria-label={isPlaying ? "Pause" : "Play"}
+      >
+        {isPlaying ? (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        )}
+      </button>
+
+      <button
+        type="button"
+        className="video-control-btn"
+        onClick={onToggleMute}
+        aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"}
+      >
+        {isMuted || volume === 0 ? (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3.63 3.63a1 1 0 000 1.41L7.29 8.7 7 9H3v6h4l5 5v-6.59l4.18 4.18c-.65.49-1.38.88-2.18 1.11v2.06a8.94 8.94 0 003.52-1.71l1.95 1.95a1 1 0 101.41-1.41L5.05 3.63a1 1 0 00-1.42 0zM19 12c0 .82-.15 1.59-.41 2.31l1.53 1.53c.56-1.17.88-2.48.88-3.84 0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM12 4L9.91 6.09 12 8.18V4z" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71 0 3.17-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+          </svg>
+        )}
+      </button>
+
+      <input
+        type="range"
+        className="video-volume-slider"
+        min="0"
+        max="1"
+        step="0.05"
+        value={isMuted ? 0 : volume}
+        onChange={onVolumeChange}
+        aria-label="Volume"
+      />
+
+      <input
+        type="range"
+        className="video-progress-slider"
+        min="0"
+        max={duration || 0}
+        step="0.01"
+        value={currentTime}
+        onChange={onSeek}
+        style={{ "--progress": `${progress}%` }}
+        aria-label="Seek"
+      />
+
+      <button
+        type="button"
+        className="video-control-btn"
+        onClick={onToggleFullscreen}
+        aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+      >
+        {isFullscreen ? (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+          </svg>
+        )}
+      </button>
+    </div>
+  );
+}
 
 function About() {
-  const [activePopup, setActivePopup] = useState(null);
+  const [activePopup, setActivePopup] = useState("who");
   const [activeServiceIndex, setActiveServiceIndex] = useState(0);
   const { isMobile } = useViewport();
   const project = CNP_PROJECTS;
   const lastTransitionRef = useRef(0);
+  const videoRef = useRef(null);
+  const videoWrapRef = useRef(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [lightboxImage, setLightboxImage] = useState(null);
+
+  useBodyScrollLock(Boolean(lightboxImage));
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setLightboxImage(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxImage]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === videoWrapRef.current);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) video.play();
+    else video.pause();
+  };
+
+  const toggleMute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const next = !video.muted;
+    video.muted = next;
+    setIsMuted(next);
+  };
+
+  const handleVolumeChange = (e) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const next = parseFloat(e.target.value);
+    video.volume = next;
+    video.muted = next === 0;
+    setVolume(next);
+    setIsMuted(next === 0);
+  };
+
+  const handleSeek = (e) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const next = parseFloat(e.target.value);
+    video.currentTime = next;
+    setCurrentTime(next);
+  };
+
+  const toggleFullscreen = () => {
+    const wrap = videoWrapRef.current;
+    if (!wrap) return;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else wrap.requestFullscreen?.();
+  };
   const whoWeAreItems = useMemo(
     () => [
       {
@@ -154,135 +331,24 @@ function About() {
     [],
   );
 
-  const serviceCards = useMemo(
-    () => [
-      {
-        title: "Strategy",
-        bullets: [
-          "Brand Strategy & Positioning",
-          "Cultural Intelligence & Trend Forecasting",
-          "Strategic Insights & Findings",
-          "Listening",
-        ],
-        image: `${process.env.PUBLIC_URL}/assets/about/About-4.png`,
-        color: "#d142a4",
-      },
-      {
-        title: "Creativity",
-        bullets: [
-          "360° Campaigns",
-          "Digital Content",
-          "Full-Service Production",
-          "AI- Creative Workflows",
-          "Event Productions & Brand",
-          "Experiences",
-          "Gamification"
-        ],
-        image: `${process.env.PUBLIC_URL}/assets/about/About-3.png`,
-        color: "#5944ff",
-      },
-      {
-        title: "Cooltural Partnerships",
-        bullets: [
-          "Celebrity Brand Partnerships Strategy ",
-          "Talent Contracting, Management & Direction",
-          "Deal Structuring & Legal Advisory",
-          "Music, Sports, Lifestyle, Gaming & Esports",
 
-        ],
-        image: `${process.env.PUBLIC_URL}/assets/about/About-1.png`,
-        color: "#2892fb",
-      },
-
-      {
-        title: "Technology",
-        bullets: [
-          "Apps, WebApps and Web Development",
-          "Augmented Reality/ Virtual Reality/ Mixed Reality",
-          "AI Product Development",
-          "Game Development",
-          "Immersive & Phygital Experiences",
-          
-        ],
-        image: `${process.env.PUBLIC_URL}/assets/about/About-2.png`,
-        color: "#820cea",
-      },
-    ],
-    [],
-  );
-
-  const visibleServiceCards = useMemo(() => {
-    return serviceCards.map((card, index) => {
-      const relativePosition = index - activeServiceIndex;
-      const positionClass =
-        relativePosition < 0
-          ? "is-before"
-          : relativePosition === 0
-            ? "is-active"
-            : relativePosition === 1
-              ? "is-next"
-              : relativePosition === 2
-                ? "is-tail"
-                : "is-hidden";
-
-      return {
-        ...card,
-        index,
-        relativePosition,
-        positionClass,
-      };
-    });
-  }, [activeServiceIndex, serviceCards]);
-
-  const closePopup = () => {
-    setActivePopup(null);
-    releaseLock();
-  };
 
   const openHero = () => {
     setActivePopup("hero");
-    applyLock();
+
   };
 
   const openWhoWeAre = () => {
     setActivePopup("who");
-    applyLock();
+
   };
 
   const openServices = () => {
     setActiveServiceIndex(0);
     setActivePopup("services");
-    applyLock();
+
   };
 
-  const canTransitionServiceCard = () => {
-    const now = Date.now();
-
-    if (now - lastTransitionRef.current < 420) {
-      return false;
-    }
-
-    lastTransitionRef.current = now;
-    return true;
-  };
-
-  const showNextService = () => {
-    if (!canTransitionServiceCard()) {
-      return;
-    }
-
-    setActiveServiceIndex((prev) => (prev + 1) % serviceCards.length);
-  };
-
-  const showPreviousService = () => {
-    if (!canTransitionServiceCard()) {
-      return;
-    }
-
-    setActiveServiceIndex(
-      (prev) => (prev - 1 + serviceCards.length) % serviceCards.length,
-    );
-  };
 
   return (
     <section id="about" className="about-section">
@@ -290,245 +356,213 @@ function About() {
         className="about-container"
         style={{ marginBottom: isMobile ? "20px" : "0px" }}
       >
-        {isMobile && (
-          <img
-            src={`${process.env.PUBLIC_URL}/assets/about/About-01.png`}
-            className="about-image"
-            alt="About Us"
-            loading="lazy"
-          />
-        )}
-        <div
-          className="about-content"
-          style={{
-            width: "100%",
-            display: "flex",
-            justifyContent: "center",
-            flexDirection: "column",
-            alignItems: "center",
-          }}
-        >
-          <SplitText
-            key={`text`}
-            tag="h1"
-            text="THE HUMANS BEHIND THIS"
-            className="aboutTitle"
-            splitType="words"
-            delay={520}
-            initialDelay={0}
-            duration={2.5}
-            ease="power3.out"
-            from={{ opacity: 0, y: 30 }}
-            to={{ opacity: 1, y: 0 }}
-            threshold={0.1}
-            rootMargin="-60px"
-            textAlign="center"
-            style={{ width: "80%" }}
-          />
-        </div>
-        <div
-          className="about-buttons"
-          style={{ width: "100%", display: "flex" }}
-        >
-          <BtnPop type="button" style={{ "--btn-bg": "#5944FF", "--btn-fg": "#ffffff", border: "1px solid #5944FF" }} onClick={openWhoWeAre}>
-            ABOUT US
-          </BtnPop>
+        <div className="about-buttons" style={{ display: "flex", marginTop: "20px" }}>
           <BtnPop
             type="button"
-            style={{ backgroundColor: "#DA48AC", "--btn-bg": "#DA48AC", "--btn-fg": "#ffffff", border: "1px solid #DA48AC" }}
-            onClick={openServices}
-            
+            style={{
+              backgroundColor: "#ffffff",
+              "--btn-fg": "#5944FF",
+              "--btn-bg": "#ffffff",
+              border: "1px solid #000000",
+              color: "#000000",
+            }}
+            onClick={openWhoWeAre}
+            selected={activePopup === "who"}
           >
-            SERVICES
+            <span style={{ width: "100%" }}>ABOUT US</span>
           </BtnPop>
-        </div>
-
-        <div
-          className="about-buttons"
-          style={{ width: "100%", display: "flex", marginTop: "20px" }}
-        >
-          
           <BtnPop
             type="button"
-            style={{ backgroundColor: "#9747FF", "--btn-bg": "#9747FF", "--btn-fg": "#ffffff", border: "1px solid #9747FF"  }}
+            style={{
+              backgroundColor: "#ffffff",
+              "--btn-fg": "#DA48AC",
+              "--btn-bg": "#ffffff",
+              border: "1px solid #000000",
+              color: "#000000",
+            }}
+            onClick={openServices}
+            selected={activePopup === "services"}
+          >
+            <span>SERVICES</span>
+          </BtnPop>
+          <BtnPop
+            type="button"
+            style={{
+              backgroundColor: "#ffffff",
+              "--btn-fg": "#9747FF",
+              "--btn-bg": "#ffffff",
+              border: "1px solid #000000",
+              color: "#000000",
+            }}
             onClick={openHero}
+            selected={activePopup === "hero"}
           >
             Our Reel
           </BtnPop>
-          {!isMobile && (
-            <button style={{ maxHeight: "0px", scale: 0 }}>WHO WE ARE w</button>
+        </div>
+        <div className="about-content-item">
+          {activePopup === "who" && (
+            <div className="about-popup-body">
+              {whoWeAreItems.map((item) => (
+                <article
+                  key={item.title}
+                  className="about-popup-card"
+                  style={{ backgroundColor: item.color }}
+                >
+                  
+                  <div className="about-popup-copy">
+                    <p className="about-text" style={{ marginBottom: "10px", fontWeight: "800", fontSize: "20px", fontFamily: "var(--font-display)" }}>
+                      01 ABOUT US
+                    </p>
+                    <p className="about-text-label" style={{ fontFamily: "var(--font-display)" }}>
+                      COOLTURE CREATIVE COMPANY
+                    </p>
+                    <p className="about-text-title">
+                      AWAKENING <br></br> HUMAN POTENTIAL
+                    </p>
+                    <p className="about-text3" >
+                      THROUGH CREATIVITY, CULTURE AND TECH
+                    </p>
+
+                    <p className="about-text">
+                      Through strategy, creativity, technology and cooltural
+                      partnerships, we help brands transform cultural context
+                      into ideas, campaigns, experiences, platforms and
+                      collaborations that move people, shape culture and drive
+                      measurable business impact.
+                    </p>
+                    <p className="about-text">
+                      We connect brands with the right stories, celebrities,
+                      technologies and communities to build relevance beyond
+                      advertising.
+                    </p>
+                    <p className="about-text" >
+                      We are not here to simply follow trends. <span style={{ fontWeight: "600" }}> We are here to
+                      awaken the people, ideas and possibilities that move
+                      culture forward.</span> 
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+                    <img
+                    src={item.image}
+                    alt={item.title}
+                    className="about-popup-image"
+                    loading="lazy"
+                  />
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {activePopup === "services" && (<>
+          
+          <p className="about-text-number" >02 WHAT WE DO</p>
+          <div className="about-popup-body" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "10px", height: "fit-content", marginTop: "20px" }}>
+            
+            <img
+              src={`${process.env.PUBLIC_URL}/assets/about/About-01.png`}
+              alt="about"
+              className="about-popup-image-item"
+              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-01.png`)}
+            />
+            <img
+              src={`${process.env.PUBLIC_URL}/assets/about/About-02.png`}
+              alt="about"
+              className="about-popup-image-item"
+              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-02.png`)}
+            />
+            <img
+              src={`${process.env.PUBLIC_URL}/assets/about/About-03.png`}
+              alt="about"
+              className="about-popup-image-item"
+              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-03.png`)}
+            />
+            <img
+              src={`${process.env.PUBLIC_URL}/assets/about/About-04.png`}
+              alt="about"
+              className="about-popup-image-item"
+              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-04.png`)}
+            />
+
+          </div>
+          
+          </>)}
+
+          {activePopup === "hero" && (
+            <div className="about-popup-body" style={{ display: "flex", justifyContent: "flex-start", alignItems: "center", flexDirection: "column", gap: "0px", height: "100%" }}>
+              <p className="about-text-number"  style={{ marginBottom: "10px" }}>03 SELECTED WORK</p>
+              <p className="about-text2 about-hero-text" >LESS TALK. MORE REPLAY</p>
+              <div className="about-video-wrap" ref={videoWrapRef}>
+                <video
+                  ref={videoRef}
+                  className="about-popup-video"
+                  playsInline
+                  onClick={togglePlay}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onTimeUpdate={(e) => setCurrentTime(e.target.currentTime)}
+                  onLoadedMetadata={(e) => setDuration(e.target.duration)}
+                >
+                  <source src={`${process.env.PUBLIC_URL}/assets/videos/VIDEO_WEB.mp4`} type="video/mp4" />
+                </video>
+
+                {!isPlaying && (
+                  <button
+                    type="button"
+                    className="video-center-play"
+                    onClick={togglePlay}
+                    aria-label="Play video"
+                  >
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </button>
+                )}
+
+                <VideoControls
+                  videoWrapRef={videoWrapRef}
+                  videoRef={videoRef}
+                  isPlaying={isPlaying}
+                  isMuted={isMuted}
+                  volume={volume}
+                  isFullscreen={isFullscreen}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={togglePlay}
+                  onToggleMute={toggleMute}
+                  onVolumeChange={handleVolumeChange}
+                  onToggleFullscreen={toggleFullscreen}
+                  onSeek={handleSeek}
+                />
+              </div>
+            </div>
           )}
         </div>
       </div>
-      {!isMobile && (
-        <img
-          src={`${process.env.PUBLIC_URL}/assets/about/About-01.png`}
-          className="about-image"
-          alt="About Us"
-          loading="lazy"
-        />
-      )}
 
-      {activePopup && (
-        <div className="about-popup-overlay" onClick={closePopup}>
-          <div
-            className="about-popup"
-            style={{
-              width: activePopup === "who" ? "90vw" : "95vw",
-              minHeight: activePopup === "who" ? "400px" : "500px",
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {activePopup !== "hero" && (
-              <button
-                type="button"
-                className="about-popup-close"
-                onClick={closePopup}
-                aria-label="Close popup"
-                style={{
-                  top: activePopup === "who" ? "-70px" : "-40px",
-                  right: activePopup === "who" ? "0px" : "30px",
-                  backgroundColor:
-                    activePopup === "who" ? "#5944ff" : "#DA48AC",
-                }}
-              >
-                Cerrar
-              </button>
-            )}
-
-            {activePopup === "who" && (
-              <div className="about-popup-body">
-                {whoWeAreItems.map((item) => (
-                  <article
-                    key={item.title}
-                    className="about-popup-card"
-                    style={{ backgroundColor: item.color }}
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      className="about-popup-image"
-                      loading="lazy"
-                    />
-                    <div className="about-popup-copy">
-                      <p className="about-text-title">
-                        ABOUT <span style={{ color: "#E5FF21" }}>US</span>
-                      </p>
-                      <p className="about-text" style={{ fontWeight: "600" }}>
-                        Coolture Creative Company
-                      </p>
-                      <p className="about-text">
-                        Through strategy, creativity, technology and cooltural
-                        partnerships, we help brands transform cultural context
-                        into ideas, campaigns, experiences, platforms and
-                        collaborations that move people, shape culture and drive
-                        measurable business impact.
-                      </p>
-                      <p className="about-text">
-                        We connect brands with the right stories, celebrities,
-                        technologies and communities to build relevance beyond
-                        advertising.
-                      </p>
-                      <p className="about-text" style={{ fontWeight: "600" }}>
-                        We are not here to simply follow trends. We are here to
-                        awaken the people, ideas and possibilities that move
-                        culture forward.
-                      </p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-
-            {activePopup === "services" && (
-              <div
-                className="services-popup-layout"
-                style={{ position: "relative",  }}
-              >
-                <button
-                  type="button"
-                  className="proy__arrow proy__arrow--l small__arrow"
-                  onClick={showPreviousService}
-                  aria-label="Servicio anterior"
-                  style={{
-                    borderColor: "#ffffff",
-                    top: "88%",
-                    color: "#ffffff",
-                    left: isMobile ? "8px" : "24px",
-                  }}
-                >
-                  <img
-                    src={`${process.env.PUBLIC_URL}/assets/icons/arrow_back_white.svg`}
-                    alt="Servicio anterior"
-                    style={{ width: "32px", height: "32px" }}
-                    loading="lazy"
-                  />
-                </button>
-                <button
-                  type="button"
-                  className="proy__arrow proy__arrow--r small__arrow"
-                  onClick={showNextService}
-                  aria-label="Servicio siguiente"
-                  style={{
-                    borderColor: "#ffffff",
-                    color: "#ffffff",
-                    top: "88%",
-                    right: isMobile ? "8px" : "24px",
-                  }}
-                >
-                  <img
-                    src={`${process.env.PUBLIC_URL}/assets/icons/arrow_back_white.svg`}
-                    alt="Servicio siguiente"
-                    style={{ width: "32px", height: "32px", scale: "-1" }}
-                    loading="lazy"
-                  />
-                </button>
-                <div
-                  className="services-stack"
-                >
-                  {visibleServiceCards.map((card, index) => (
-                    <article
-                      key={card.title}
-                      className={`service-stack-card ${card.positionClass}`}
-                      style={{ backgroundColor: card.color }}
-                    >
-                      <img
-                        src={card.image}
-                        alt={card.title}
-                        className="about-popup-image"
-                        loading="lazy"
-                      />
-                      <div className="service-stack-copy">
-                        <div>
-                          <h4>Service-0{index + 1}</h4>
-                          <h3 style={{ color: "white", margin: "0px" }}>
-                            {card.title}
-                          </h3>
-                        </div>
-                        <ul>
-                          {card.bullets.map((bullet) => (
-                            <li key={bullet}>{bullet}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {activePopup === "hero" && (
-              <ProjectModal
-                project={project[0]}
-                onClose={() => {
-                  setActivePopup("");
-                }}
-              />
-            )}
-          </div>
+      {lightboxImage && (
+        <div
+          className="image-lightbox-overlay"
+          onClick={() => setLightboxImage(null)}
+        >
+        <button
+        
+          className="modal__close modal__close--outside image-lightbox-close"
+          style={{ background: project.bg, width: "110px" }}
+          onClick={() => setLightboxImage(null)}
+          aria-label="Cerrar"
+        >
+          <p>Cerrar</p>
+        </button>
+          <img
+            src={lightboxImage}
+            alt="about enlarged"
+            className="image-lightbox-img"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
-
     </section>
   );
 }

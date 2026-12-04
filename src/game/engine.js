@@ -2,7 +2,7 @@
  * GameEngine: owns the canvas, the main loop and the game state machine.
  *
  *   menu ──start()──▶ playing ──death──▶ dead ──(DEATH_DELAY)──▶ onGameOver()
- *                      │  ▲                │
+ *                      │  ▲                │  └─revive()──▶ countdown
  *                 pause()  resume()         └─start()/toMenu()
  *                      ▼  │
  *                    paused ──▶ countdown ──▶ playing
@@ -12,20 +12,27 @@
  */
 
 import {
+  AIR_TIME,
   BODY,
+  BUILD_FROM_STAGE,
   CAM_LEAD,
+  COIN_POINTS,
   DT,
   FLOOR_Y,
   START_X,
   UNIT,
+  VIEW_FLIP_TIME,
   VIEW_W,
+  lookAheadAt,
+  reviveCost,
   scoreAt,
   stageAt,
+  totalScore,
 } from "./config.js";
 import { World } from "./generator.js";
 import { Renderer } from "./render.js";
 import { randomSeed } from "./rng.js";
-import { createState, step } from "./sim.js";
+import { createState, revive as reviveSim, step } from "./sim.js";
 
 const DEATH_DELAY = 0.95; // seconds of death animation before "game over"
 const COUNTDOWN_SPEED = 1.25; // 3 → 0 in 2.4 s
@@ -36,8 +43,10 @@ const HALF_PI = Math.PI / 2;
 const ACID = [226, 255, 13];
 const WHITE = [255, 255, 255];
 const INK = [10, 6, 24];
+const GOLD = [255, 196, 0];
 
 const MODE_HINT = { ship: "HOLD TO FLY", ufo: "TAP TO HOVER" };
+const VIEW_HINT = { mirror: "REVERSED! RUN THE OTHER WAY", flip: "UPSIDE DOWN!" };
 
 export class GameEngine {
   /**
@@ -59,6 +68,7 @@ export class GameEngine {
     this.scale = 1;
     this.state = "menu";
     this.best = 0;
+    this.totalCoins = 0; // lifetime coins from earlier runs (the HUD adds this run's)
     this.time = 0;
     this.runs = 0;
     this.seenHints = new Set();
@@ -98,6 +108,51 @@ export class GameEngine {
 
   setBest(score) {
     this.best = Math.max(0, score | 0);
+  }
+
+  /** Lifetime coin total *before* the current run. */
+  setTotalCoins(n) {
+    this.totalCoins = Math.max(0, n | 0);
+    this.bankedRun = 0;
+  }
+
+  /**
+   * The lifetime total changed (this run's coins were banked, or some were
+   * spent). `runCoins` of the current run are already inside `total`, so the HUD
+   * stops adding those on top — coins picked up after a revive still count.
+   */
+  bankCoins(total, runCoins = this.sim ? this.sim.coins : 0) {
+    this.totalCoins = Math.max(0, total | 0);
+    this.bankedRun = Math.max(0, runCoins | 0);
+  }
+
+  /** What the next revive costs (it goes up with every revive bought this run). */
+  reviveCost() {
+    return reviveCost(this.revives);
+  }
+
+  /**
+   * Second chance: bring the crashed player back where it died, untouchable for
+   * a few seconds (see sim.revive). The caller has already taken the coins.
+   * Resumes after a short "2, 1" countdown.
+   */
+  revive() {
+    if (this.state !== "dead" || !this.sim) return false;
+    reviveSim(this.sim);
+    this.revives++;
+    this.result = null;
+    this.reported = false;
+    this.deadT = 0;
+    this.acc = 0;
+    this.shake = 0;
+    this.flash = this.reducedMotion ? 0 : 0.6;
+    this.rot = 0;
+    this.clearInput();
+    this.banner = { text: "REVIVED!", t: 1.8 };
+    this._puff(this.sim.x, this.sim.y, 26, GOLD, 0.7);
+    this.countdown = 2;
+    this._setState("countdown");
+    return true;
   }
 
   /** Begin a fresh run. */
@@ -180,6 +235,16 @@ export class GameEngine {
     this.trailT = 0;
     this.pruneT = 0;
     this.counters = { jumps: 0, pads: 0, portals: 0 };
+    this.prevMode = "cube";
+    this.bankedRun = 0; // this run's coins already added to the lifetime total
+    this.revives = 0; // revives bought in this run (they get more expensive)
+    this.floaters = []; // "+10" labels
+    // view: 1 = normal, -1 = reversed; animated through 0 by mAnim / fAnim
+    this.view = { mirror: false, flip: false };
+    this.mx = 1;
+    this.fy = 1;
+    this.mAnim = null;
+    this.fAnim = null;
     this.result = null;
     this.renderer.setStage(0);
   }
@@ -209,6 +274,7 @@ export class GameEngine {
     }
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.flash = Math.max(0, this.flash - dt * 2.6);
+    if (this.state === "playing" || this.state === "dead") this._advanceView(dt);
 
     switch (this.state) {
       case "playing":
@@ -261,14 +327,20 @@ export class GameEngine {
     const { sim, world } = this;
     const held = this.sources.size > 0 || this.queuedPress;
     this.queuedPress = false;
+    const wasGrounded = sim.grounded;
+    const fallSpeed = -sim.vy;
     step(sim, world, held);
 
-    // visual rotation of the cube
+    // visual rotation of the cube: half a turn per jump, then snap to the nearest face
     if (sim.mode === "cube") {
-      if (!sim.grounded) this.rot += (Math.PI / 0.41) * DT;
+      if (!sim.grounded) this.rot += (Math.PI / AIR_TIME) * DT;
       else {
         const target = Math.round(this.rot / HALF_PI) * HALF_PI;
-        this.rot += (target - this.rot) * Math.min(1, 28 * DT);
+        this.rot += (target - this.rot) * Math.min(1, 40 * DT);
+      }
+      // landing thud: a burst of dust, bigger for harder landings
+      if (!wasGrounded && sim.grounded && fallSpeed > 8) {
+        this._dust(sim.x - 0.2, sim.y - BODY.cube.hh, Math.min(8, 3 + Math.floor(fallSpeed / 8)));
       }
       if (this.rot > 50) this.rot -= Math.floor(this.rot / (Math.PI * 2)) * Math.PI * 2;
     } else {
@@ -292,12 +364,13 @@ export class GameEngine {
       c.portals = sim.portals;
       this.flash = Math.max(this.flash, 0.55);
       this._puff(sim.x, sim.y, 22, WHITE);
-      const text = MODE_HINT[sim.mode];
-      if (text && !this.seenHints.has(sim.mode)) {
-        this.seenHints.add(sim.mode);
-        this.hint = { text, t: 3 };
+      if (sim.mode !== this.prevMode) {
+        this.prevMode = sim.mode;
+        this._hintOnce(`mode:${sim.mode}`, MODE_HINT[sim.mode]);
       }
+      this._syncView(sim);
     }
+    if (sim.pickups.length) this._collect(sim.pickups);
 
     // continuous particles (running dust / engine flames)
     this.trailT += DT;
@@ -318,17 +391,83 @@ export class GameEngine {
       this.lastStage = stage;
       this.renderer.setStage(stage);
       this.banner = { text: `STAGE ${stage + 1}`, t: 1.8 };
+      if (stage === BUILD_FROM_STAGE) this._hintOnce("build", "THE ROAD BUILDS AS YOU RUN");
+    }
+  }
+
+  /** Show a hint the first time something new happens (once per page visit). */
+  _hintOnce(key, text) {
+    if (!text || this.seenHints.has(key)) return;
+    this.seenHints.add(key);
+    this.hint = { text, t: 3 };
+  }
+
+  // ---- mirror / flip view -------------------------------------------------
+
+  /** A view portal was crossed: start the flip animation for whatever changed. */
+  _syncView(sim) {
+    const v = this.view;
+    if (sim.mirror !== v.mirror) {
+      v.mirror = sim.mirror;
+      this._animate("mAnim", "mx", sim.mirror ? -1 : 1);
+      if (sim.mirror) this._hintOnce("view:mirror", VIEW_HINT.mirror);
+    }
+    if (sim.flip !== v.flip) {
+      v.flip = sim.flip;
+      this._animate("fAnim", "fy", sim.flip ? -1 : 1);
+      if (sim.flip) this._hintOnce("view:flip", VIEW_HINT.flip);
+    }
+  }
+
+  _animate(animKey, valueKey, to) {
+    if (this.reducedMotion) {
+      this[valueKey] = to;
+      this[animKey] = null;
+    } else {
+      this[animKey] = { t: 0, from: this[valueKey], to };
+    }
+  }
+
+  _advanceView(dt) {
+    for (const [animKey, valueKey] of [["mAnim", "mx"], ["fAnim", "fy"]]) {
+      const a = this[animKey];
+      if (!a) continue;
+      a.t = Math.min(1, a.t + dt / VIEW_FLIP_TIME);
+      const e = 0.5 - 0.5 * Math.cos(a.t * Math.PI); // ease in-out
+      this[valueKey] = a.from + (a.to - a.from) * e;
+      if (a.t >= 1) this[animKey] = null;
+    }
+  }
+
+  // ---- coins ----------------------------------------------------------------
+
+  /** The sim picked up coins this step: hide them, pop a "+10" and sparkle. */
+  _collect(ids) {
+    const { sim, world } = this;
+    const near = world.near(sim.x - 2, sim.x + 2, this._coinScratch || (this._coinScratch = []));
+    for (let i = 0; i < near.length; i++) {
+      const o = near[i];
+      if (o.t !== "coin" || !ids.includes(o.id)) continue;
+      o.taken = true; // the renderer skips it from now on
+      const cx = o.x + o.w / 2;
+      const cy = o.y + o.h / 2;
+      this._puff(cx, cy, 7, GOLD, 0.4);
+      if (this.floaters.length >= 8) this.floaters.shift();
+      this.floaters.push({ x: cx, y: cy, text: `+${COIN_POINTS}`, life: 0.8, max: 0.8 });
     }
   }
 
   _die() {
     const { sim } = this;
     this.result = {
-      score: scoreAt(sim.x),
+      score: totalScore(sim.x, sim.coins), // distance + coins, what the leaderboard uses
+      distanceScore: scoreAt(sim.x),
+      coins: sim.coins,
       distance: Math.max(0, sim.x - START_X),
       stage: stageAt(sim.x - START_X),
       seed: this.seed,
       reason: sim.reason,
+      revives: this.revives,
     };
     this.clearInput();
     if (!this.reducedMotion) {
@@ -415,6 +554,9 @@ export class GameEngine {
   }
 
   _updateParticles(dt) {
+    for (let i = this.floaters.length - 1; i >= 0; i--) {
+      if ((this.floaters[i].life -= dt) <= 0) this.floaters.splice(i, 1);
+    }
     const ps = this.particles;
     for (let i = ps.length - 1; i >= 0; i--) {
       const p = ps[i];
@@ -450,6 +592,9 @@ export class GameEngine {
     f.hint = showText ? this.hint : null;
     f.countdown = this.state === "countdown" ? this.countdown : 0;
     f.best = this.best;
+    f.mx = this.mx;
+    f.fy = this.fy;
+    f.floaters = this.floaters;
 
     if (!sim) {
       // menu: attract mode (ground scrolls, the cube hops on the spot)
@@ -467,6 +612,9 @@ export class GameEngine {
       f.score = 0;
       f.dist = 0;
       f.stage = 0;
+      f.coins = 0;
+      f.totalCoins = this.totalCoins;
+      f.buildX = Infinity;
     } else {
       f.attract = false;
       f.sim = sim;
@@ -476,9 +624,13 @@ export class GameEngine {
       f.camX = x - CAM_LEAD;
       f.speed = sim.speed;
       f.rot = this.rot;
-      f.score = scoreAt(sim.x);
+      f.score = totalScore(sim.x, sim.coins);
       f.dist = Math.max(0, sim.x - START_X);
       f.stage = stageAt(f.dist);
+      f.coins = sim.coins;
+      f.totalCoins = this.totalCoins + Math.max(0, sim.coins - this.bankedRun);
+      // from stage 7 the road is only built a limited distance ahead of the player
+      f.buildX = f.camX + CAM_LEAD + lookAheadAt(f.dist);
     }
     this.renderer.draw(f);
   }

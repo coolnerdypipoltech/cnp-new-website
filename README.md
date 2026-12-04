@@ -6,6 +6,17 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 
 An endless, Geometry Dash–style runner written in plain JS + canvas. Cube sections (jump), ship sections (hold to fly) and UFO sections (tap to hover) are chained by portals, and the difficulty ramps up the further you get. A local arcade high-score table keeps the top 10.
 
+- **Coins:** every coin is worth 10 points on top of the distance score. The HUD shows this run's coins and a lifetime total that persists between runs (`stats.js`). Coins are a reward for *risk*: about 6 per 100 units, and roughly 85% of them sit on small detours that are harder than the normal path. Every detour is verified by the tests to be completable. The detours are:
+  - **spike gap** (cube, from ~1,700 units, stage 4): land in the gap between two spikes instead of jumping over both;
+  - **lip pit** (cube, from ~180 units, stage 1): coins on the last and first bit of floor around a pit, so you must jump late and still land short;
+  - **well** (cube, from ~330 units, stage 1): step off a low block, drop between two blocks and jump out again before the far wall;
+  - **pillar trail** (ship / UFO): coins hugging the top of a floor pillar or the bottom of a ceiling one.
+
+  A few easy coins on arcs guide the eye.
+- **Revives:** coins buy a second chance. After a crash, if you can afford it, a "CONTINUE?" panel offers to bring you back where you died: the first revive of a run costs 100 coins, each next one 50 more, up to 250 (`REVIVE_BASE`, `REVIVE_STEP`, `REVIVE_MAX`, `reviveCost()` in `config.js`). You come back as a flickering ghost for 2 s (`GHOST_TIME`) that walls, spikes and pits can't hurt; the ghost only wears off once it is clear of everything. The score and the run go on, and coins found after the revive still count. The buttons are locked for ~1 s so a player still hammering jump can't buy one by accident (Enter revives, Esc ends the run, Space does nothing there).
+- **Advanced stages:** from stage 3 a *mirror* portal reverses the run direction, from stage 4 a *flip* portal turns the world upside down, and from stage 5 both can stack (also inside ship / ufo sections). They only change how the world is drawn — the physics stays the same.
+- **Stage 7+:** the road is only "built" a limited distance ahead of the player (13 units, shrinking by one per stage down to 8.5), so you see less of what is coming.
+
 ```
 src/sections/DinoGame.jsx   React wrapper: layout, input, overlays   (+ DinoGame.css)
 src/game/engine.js          canvas, main loop (fixed 120 Hz physics), state machine
@@ -14,12 +25,14 @@ src/game/generator.js       infinite seeded level generator (patterns, portals, 
 src/game/render.js          all drawing — simple shapes, swap for sprites later
 src/game/config.js          physics constants and the difficulty / speed curves
 src/game/leaderboard.js     score storage (localStorage today, swappable)
+src/game/stats.js           lifetime stats (global coin counter, spending), same idea
+src/game/storage.js         localStorage-or-memory helper shared by both
 src/game/ui/                arcade panels: title, pause, game over, name entry, scores
 src/game/dev/bot.js         look-ahead bot used by the tests (never bundled)
 ```
 
-- **Tuning difficulty:** `difficultyAt()` and `speedAt()` in `config.js` set how fast things ramp; the pattern unlocks (`minD`) and spacing live in `generator.js`.
-- **Server leaderboard:** `leaderboard.js` exposes `getTop()`, `qualifies(score)` and `submit(name, score)`. Write a fetch-based version with the same three methods and change the default export — the UI does not need to change. The simulation is deterministic (seeded level + fixed 120 Hz step), so recording a run's `seed` and button presses would let a server replay and validate scores — that recording is not implemented yet.
+- **Tuning difficulty:** `difficultyAt()` and `speedAt()` in `config.js` set how fast things ramp; the pattern unlocks (`minD`) and spacing live in `generator.js`. The stage where mirror / flip / road-building start is `MIRROR_FROM_STAGE`, `FLIP_FROM_STAGE`, `BOTH_FROM_STAGE` and `BUILD_FROM_STAGE` (0-based), and `lookAheadAt()` sets how far ahead the road is built. The jump feel is `CUBE_FEEL` (pads throw the cube `PAD_APEX` high whatever it is), and `COIN_POINTS` is what a coin is worth. The sizes of the cube detours (`SPLIT_GAP_BASE`, `LIP_*`, `WELL_SLACK` at the top of `generator.js`) are fitted to the jump: after changing `CUBE_FEEL` run the tests, `detourWindows` and `coinRoutes` tell you which detour stopped being fair.
+- **Server leaderboard / coins:** `stats.js` has the same shape (`getTotalCoins()`, `addCoins(n)`, `spendCoins(n)` -> `{ ok, total }`; the server must be the one that decides whether a purchase goes through). `leaderboard.js` exposes `getTop()`, `qualifies(score)` and `submit(name, score)`. Write a fetch-based version with the same three methods and change the default export — the UI does not need to change. The simulation is deterministic (seeded level + fixed 120 Hz step), so recording a run's `seed` and button presses would let a server replay and validate scores — that recording is not implemented yet.
 - **Tests:** `npx react-scripts test --watchAll=false src/game`. The generator tests have a bot play the generated levels to prove they are beatable; run `FUZZ_SEEDS=200 FUZZ_DIST=5000` for a heavier pass.
 
 ## Available Scripts

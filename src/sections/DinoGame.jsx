@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { GAME_TITLE } from "../game/config";
+import { GAME_TITLE, reviveCost } from "../game/config";
 import { GameEngine } from "../game/engine";
 import leaderboard from "../game/leaderboard";
+import stats from "../game/stats";
 import {
+  ContinueScreen,
   GameOverScreen,
   NameEntry,
   PauseScreen,
@@ -32,14 +34,19 @@ export default function DinoGame() {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
 
-  // menu | playing | paused | dying | gameover | entry | scores
+  // menu | playing | paused | dying | continue | gameover | entry | scores
   const [phase, setPhase] = useState("menu");
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
   const [entries, setEntries] = useState([]);
   const [result, setResult] = useState(null);
+  const resultRef = useRef(null);
+  const finishRef = useRef(null); // "the run is really over": leaderboard check, then entry / game over
+  const busyRef = useRef(false); // a revive / end-run click is being handled
+  const [offerCost, setOfferCost] = useState(0); // what the revive on offer costs
   const [savedId, setSavedId] = useState(null);
+  const [totalCoins, setTotalCoins] = useState(0); // lifetime, across runs
   const [scoresFromRun, setScoresFromRun] = useState(false);
   const scoresFromRunRef = useRef(scoresFromRun);
   scoresFromRunRef.current = scoresFromRun;
@@ -69,18 +76,37 @@ export default function DinoGame() {
       },
       onGameOver: async (res) => {
         if (!alive) return;
+        resultRef.current = res;
         setResult(res);
         setSavedId(null);
-        const top = await leaderboard.getTop();
+        // Bank the coins this run found since the last time (after a revive the
+        // same run goes on, and its earlier coins are already in the total).
+        const total = await stats.addCoins(res.coins - engine.bankedRun);
         if (!alive) return;
-        setEntries(top);
-        engine.setBest(top[0]?.score ?? 0);
-        const qualifies = await leaderboard.qualifies(res.score);
-        if (!alive) return;
-        setPhase(qualifies ? "entry" : "gameover");
+        setTotalCoins(total);
+        engine.bankCoins(total, res.coins);
+        // can the player afford to go on? then offer it before the run is final
+        const cost = engine.reviveCost();
+        if (total >= cost) {
+          setOfferCost(cost);
+          setPhase("continue");
+          return;
+        }
+        await finish(res);
       },
     });
     engineRef.current = engine;
+
+    async function finish(res) {
+      const top = await leaderboard.getTop();
+      if (!alive) return;
+      setEntries(top);
+      engine.setBest(top[0]?.score ?? 0);
+      const qualifies = await leaderboard.qualifies(res.score);
+      if (!alive) return;
+      setPhase(qualifies ? "entry" : "gameover");
+    }
+    finishRef.current = finish;
 
     const fit = () => {
       const r = stage.getBoundingClientRect();
@@ -97,6 +123,11 @@ export default function DinoGame() {
       if (!alive) return;
       setEntries(top);
       engine.setBest(top[0]?.score ?? 0);
+    });
+    stats.getTotalCoins().then((n) => {
+      if (!alive) return;
+      setTotalCoins(n);
+      engine.setTotalCoins(n);
     });
 
     return () => {
@@ -159,6 +190,35 @@ export default function DinoGame() {
   );
 
   const skipEntry = useCallback(() => setPhase("gameover"), []);
+
+  // ---- "continue?": spend coins to come back where you crashed ---------------
+  const endRun = useCallback(async () => {
+    if (phaseRef.current !== "continue" || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      await finishRef.current?.(resultRef.current);
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
+
+  const revive = useCallback(async () => {
+    const engine = engineRef.current;
+    // only ever charge for a revive that can happen
+    if (!engine || engine.state !== "dead" || phaseRef.current !== "continue" || busyRef.current) {
+      return;
+    }
+    busyRef.current = true;
+    try {
+      const { ok, total } = await stats.spendCoins(engine.reviveCost());
+      setTotalCoins(total);
+      engine.bankCoins(total);
+      // the engine's state change takes the phase back to "playing"
+      if (!(ok && engine.revive())) await finishRef.current?.(resultRef.current);
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
 
   // ---- input ---------------------------------------------------------------
   useEffect(() => {
@@ -273,6 +333,7 @@ export default function DinoGame() {
         {phase === "menu" && (
           <TitleScreen
             best={best}
+            totalCoins={totalCoins}
             touch={touch}
             onPlay={play}
             onScores={() => openScores(false)}
@@ -282,10 +343,21 @@ export default function DinoGame() {
         {phase === "paused" && (
           <PauseScreen onResume={() => engineRef.current?.resume()} onMenu={toMenu} />
         )}
+        {phase === "continue" && result && (
+          <ContinueScreen
+            result={result}
+            cost={offerCost}
+            wallet={totalCoins}
+            onRevive={revive}
+            onEnd={endRun}
+          />
+        )}
         {phase === "gameover" && result && (
           <GameOverScreen
             result={result}
             best={best}
+            totalCoins={totalCoins}
+            reviveCost={reviveCost(0)}
             onRetry={play}
             onScores={() => openScores(true)}
             onMenu={toMenu}
@@ -294,6 +366,7 @@ export default function DinoGame() {
         {phase === "entry" && result && (
           <NameEntry
             score={result.score}
+            result={result}
             rank={prospectiveRank}
             onSubmit={submitName}
             onSkip={skipEntry}

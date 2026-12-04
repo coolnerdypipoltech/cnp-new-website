@@ -36,6 +36,7 @@ function Hero() {
       data-screen-label="Hero"
     >
       {/* Background video */}
+      
       <video
         ref={videoRef}
         className="hero__bg-video"
@@ -48,8 +49,10 @@ function Hero() {
       />
 
       <div className="hero__scrim" />
+      
 
       <div className="hero__content">
+        <img src={`${process.env.PUBLIC_URL}/assets/logo/CNP_Brand.png`} alt="Nerdy People" className="hero__logo" />
         <SplitText
       key={`text1`}
       tag="h2"
@@ -82,10 +85,10 @@ function Hero() {
       threshold={0.1}
       rootMargin="-60px"
       textAlign="left"
-      style={{ color: "#ffffff", maxWidth: "80vw", width: "100%" , minWidth: "300px" }}
+      style={{ color: "#ffffff", maxWidth: "1000px", width: "100%" , minWidth: "300px" }}
     />
       </div>
-
+      
       <div className="hero__buttons">
 
       </div>

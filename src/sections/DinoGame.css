@@ -151,12 +151,50 @@
   text-shadow: 0 0 0.5em rgba(226, 255, 13, 0.45);
 }
 
+/* coins */
+.dg-coin {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.35em;
+  vertical-align: -0.12em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #ffee8c 0 38%, #ffc400 40%);
+  border: 0.12em solid var(--cnp-ink, #191919);
+  box-shadow: 0 0 0.7em rgba(255, 196, 0, 0.45);
+}
+.dg-coins {
+  margin: 0.7em 0 0;
+  font-size: 1.05em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.72);
+}
+.dg-coins b {
+  color: #ffc400;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.dg-breakdown {
+  margin: 0.1em 0 0.4em;
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.6);
+}
+.dg-breakdown b {
+  color: #fff;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
 .dg-help {
   margin: 1.1em 0 0;
   font-size: 0.8em;
   font-weight: 700;
   letter-spacing: 0.16em;
   color: rgba(255, 255, 255, 0.5);
+}
+.dg-help--tight {
+  margin-top: 0.5em;
 }
 
 .dg-label {
@@ -216,6 +254,18 @@
 .dg-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed !important;
+}
+/* "revive" button: price tag in coins, locked for a moment after the crash */
+.dg-coin--btn {
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0 0.3em 0 0.15em;
+  vertical-align: -0.08em;
+  box-shadow: none;
+}
+.dg-btn--buy.is-arming {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .dg-link {

@@ -7,6 +7,8 @@
  */
 
 import {
+  CEIL_Y,
+  COIN_R,
   FLOOR_Y,
   STAGE_LEN,
   UNIT,
@@ -51,7 +53,17 @@ const PORTAL_COLORS = {
   cube: [0, 191, 99],
   ship: [209, 66, 164],
   ufo: [40, 146, 251],
+  mirror: [249, 92, 75], // reverses the run direction
+  flip: [89, 68, 255], // turns the world upside down
 };
+
+const COIN = [255, 196, 0];
+const COIN_LIGHT = [255, 238, 140];
+/** Units over which the road "builds up" right before the build front (stage 7+). */
+const BUILD_BAND = 3;
+const easeOut = (t) => 1 - (1 - t) ** 3;
+// a scale of exactly 0 would make the canvas transform singular
+const viewScale = (m) => (m === undefined ? 1 : Math.abs(m) < 0.001 ? 0.001 : m);
 
 const col = (c, a = 1) =>
   `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -93,6 +105,16 @@ export class Renderer {
     ctx.save();
     if (f.shakeX || f.shakeY) ctx.translate(f.shakeX, f.shakeY);
 
+    // Mirror / flip portals: the whole world is drawn through a flip that is
+    // animated between 1 (normal) and -1 (reversed), squashing through 0.
+    const mx = viewScale(f.mx);
+    const fy = viewScale(f.fy);
+    if (mx !== 1 || fy !== 1) {
+      ctx.translate(VIEW_W / 2, VIEW_H / 2);
+      ctx.scale(mx, fy);
+      ctx.translate(-VIEW_W / 2, -VIEW_H / 2);
+    }
+
     this.drawBackground(f);
     if (f.attract) {
       this.drawAttractGround(f);
@@ -104,6 +126,7 @@ export class Renderer {
     }
     ctx.restore();
 
+    if (!f.attract) this.drawFloaters(f, mx, fy);
     if (f.flash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${clamp(f.flash, 0, 1) * 0.55})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -185,7 +208,19 @@ export class Renderer {
     const x1 = f.camX + VIEW_W / UNIT + 2;
     const list = f.world.near(x0, x1, this.scratch);
 
+    // From stage 7 the road only exists up to `hx` (see lookAheadAt in
+    // config.js): past it nothing is built yet, closer to it things grow in.
+    const hx = f.buildX;
+    const limited = hx < x1;
+    if (limited) this.drawUnbuilt(f, hx, x1);
+    const built = (o) => (limited ? clamp((hx - o.x) / BUILD_BAND, 0, 1) : 1);
+
     // floors, merging neighbouring chunks into one span
+    const floor = (a, b) => {
+      if (!limited) return this.floorSpan(a, b, f.camX, a > x0, b < x1);
+      if (a >= hx) return undefined;
+      return this.floorSpan(a, Math.min(b, hx), f.camX, a > x0, b < x1 && b < hx);
+    };
     let a = null;
     let b = 0;
     for (let i = 0; i < list.length; i++) {
@@ -194,24 +229,90 @@ export class Renderer {
       if (a !== null && o.x <= b + 0.01) {
         b = Math.max(b, o.x + o.w);
       } else {
-        if (a !== null) this.floorSpan(a, b, f.camX, a > x0, b < x1);
+        if (a !== null) floor(a, b);
         a = o.x;
         b = o.x + o.w;
       }
     }
-    if (a !== null) this.floorSpan(a, b, f.camX, a > x0, b < x1);
+    if (a !== null) floor(a, b);
 
-    if (f.sim.ceil < 12.5) this.drawCeiling(f);
+    if (f.sim.ceil < 12.5) this.drawCeiling(f, limited ? hx : Infinity);
 
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
-      if (o.t === "block") this.drawBlock(o, f.camX);
+      if (o.t !== "block") continue;
+      const p = built(o);
+      if (p > 0) this.drawBlock(o, f.camX, p);
     }
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
-      if (o.t === "pad") this.drawPad(o, f);
-      else if (o.t === "spike") this.drawSpike(o, f.camX);
-      else if (o.t === "portal") this.drawPortal(o, f);
+      const p = built(o);
+      if (p <= 0) continue;
+      if (o.t === "pad") this.drawPad(o, f, p);
+      else if (o.t === "spike") this.drawSpike(o, f.camX, p);
+      else if (o.t === "coin") this.drawCoin(o, f, p);
+      else if (o.t === "portal") this.drawPortal(o, f, p);
+    }
+
+    if (limited) this.drawBuildFront(f, hx);
+  }
+
+  /** The part of the screen where the road is not built yet: dim blueprint grid. */
+  drawUnbuilt(f, hx, x1) {
+    const { ctx, pal } = this;
+    const px = (hx - f.camX) * UNIT;
+    const fade = ctx.createLinearGradient(px, 0, px + 240, 0);
+    fade.addColorStop(0, "rgba(0,0,0,0)");
+    fade.addColorStop(1, "rgba(0,0,0,0.45)");
+    ctx.fillStyle = fade;
+    ctx.fillRect(px, 0, 240, VIEW_H);
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(px + 240, 0, VIEW_W + 200, VIEW_H);
+
+    ctx.strokeStyle = col(pal.edge, 0.13);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let x = Math.ceil(hx); x < x1; x++) {
+      const lx = (x - f.camX) * UNIT;
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, VIEW_H);
+    }
+    for (let y = 0; y <= 10; y++) {
+      const ly = FLOOR_Y - y * UNIT;
+      ctx.moveTo(px, ly);
+      ctx.lineTo(VIEW_W + 100, ly);
+    }
+    ctx.stroke();
+
+    // a dashed guide where the floor will be laid
+    ctx.setLineDash([14, 10]);
+    ctx.strokeStyle = col(pal.edge, 0.55);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(px, FLOOR_Y);
+    ctx.lineTo(VIEW_W + 100, FLOOR_Y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /** The glowing line (with sparks) that is building the road. */
+  drawBuildFront(f, hx) {
+    const { ctx, pal } = this;
+    const px = (hx - f.camX) * UNIT;
+    const glow = ctx.createLinearGradient(px - 60, 0, px, 0);
+    glow.addColorStop(0, col(pal.edge, 0));
+    glow.addColorStop(1, col(pal.edge, 0.35));
+    ctx.fillStyle = glow;
+    ctx.fillRect(px - 60, 0, 60, VIEW_H);
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.fillRect(px - 2, 0, 4, VIEW_H);
+    const tick = Math.floor(f.time * 12);
+    for (let i = 0; i < 10; i++) {
+      const k = tick * 11 + i * 7;
+      const y = FLOOR_Y - hash(k * 1.3) * 9.5 * UNIT;
+      const dx = (hash(k * 2.1) - 0.5) * 46;
+      ctx.fillStyle = i % 2 ? col(ACID, 0.95) : col(pal.edge, 0.95);
+      ctx.fillRect(px + dx - 3, y - 3, 6, 6);
     }
   }
 
@@ -250,10 +351,16 @@ export class Renderer {
     if (edgeR) ctx.fillRect(px1 - 2, FLOOR_Y - 2, 4, VIEW_H);
   }
 
-  drawCeiling(f) {
+  drawCeiling(f, limitX = Infinity) {
     const { ctx, pal } = this;
     const cy = FLOOR_Y - f.sim.ceil * UNIT;
     if (cy <= 0) return;
+    ctx.save();
+    if (limitX < Infinity) {
+      ctx.beginPath();
+      ctx.rect(-200, 0, (limitX - f.camX) * UNIT + 200, VIEW_H);
+      ctx.clip();
+    }
     ctx.fillStyle = col(pal.block);
     ctx.fillRect(0, 0, VIEW_W, cy);
     ctx.strokeStyle = col(pal.edge, 0.16);
@@ -269,15 +376,30 @@ export class Renderer {
     ctx.fillRect(0, cy - 2, VIEW_W, 4);
     ctx.fillStyle = col(pal.edge, 0.18);
     ctx.fillRect(0, cy - 20, VIEW_W, 18);
+    ctx.restore();
   }
 
-  drawBlock(o, camX) {
+  drawBlock(o, camX, p = 1) {
     const { ctx, pal } = this;
     const x = (o.x - camX) * UNIT;
     const w = o.w * UNIT;
     const top = FLOOR_Y - (o.y + o.h) * UNIT;
     const h = o.h * UNIT;
     if (x > VIEW_W || x + w < 0 || top > VIEW_H || top + h < 0) return;
+
+    if (p < 1) {
+      // still being built: reveal it from the side it is attached to
+      const vis = h * easeOut(p);
+      let clipY;
+      if (o.y <= 0.01) clipY = top + h - vis; // stands on the floor: grows up
+      else if (o.y + o.h >= CEIL_Y - 0.01) clipY = top; // hangs: grows down
+      else clipY = top + (h - vis) / 2; // floating: grows from the middle
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, 0.3 + p);
+      ctx.beginPath();
+      ctx.rect(x - 4, clipY, w + 8, vis);
+      ctx.clip();
+    }
 
     ctx.fillStyle = col(pal.block);
     ctx.fillRect(x, top, w, h);
@@ -305,15 +427,23 @@ export class Renderer {
     // brighter lid so the landing surface reads clearly
     ctx.fillStyle = col(pal.edge, 0.95);
     ctx.fillRect(x, top, w, 5);
+    if (p < 1) ctx.restore();
   }
 
-  drawSpike(o, camX) {
+  drawSpike(o, camX, p = 1) {
     const { ctx, pal } = this;
     const x = (o.x - camX) * UNIT;
     if (x > VIEW_W || x + UNIT < 0) return;
     const up = o.dir > 0;
     const base = up ? FLOOR_Y - o.y * UNIT : FLOOR_Y - (o.y + o.h) * UNIT;
     const tip = up ? base - UNIT : base + UNIT;
+    if (p < 1) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, 0.3 + p);
+      ctx.translate(0, base);
+      ctx.scale(1, Math.max(0.02, easeOut(p)));
+      ctx.translate(0, -base);
+    }
     ctx.beginPath();
     ctx.moveTo(x + 3, base);
     ctx.lineTo(x + UNIT - 3, base);
@@ -333,13 +463,21 @@ export class Renderer {
     ctx.closePath();
     ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.fill();
+    if (p < 1) ctx.restore();
   }
 
-  drawPad(o, f) {
+  drawPad(o, f, p = 1) {
     const { ctx } = this;
     const x = (o.x - f.camX) * UNIT;
     if (x > VIEW_W || x + UNIT < 0) return;
     const y = FLOOR_Y - o.y * UNIT;
+    if (p < 1) {
+      ctx.save();
+      ctx.globalAlpha = p;
+      ctx.translate(0, y);
+      ctx.scale(1, Math.max(0.02, easeOut(p)));
+      ctx.translate(0, -y);
+    }
     const pulse = 0.5 + 0.5 * Math.sin(f.time * 9);
     ctx.fillStyle = col(ACID);
     ctx.beginPath();
@@ -358,15 +496,64 @@ export class Renderer {
       ctx.lineTo(x + UNIT - 18, cy + 8);
     }
     ctx.stroke();
+    if (p < 1) ctx.restore();
   }
 
-  drawPortal(o, f) {
+  /** A spinning gold coin. */
+  drawCoin(o, f, p = 1) {
+    if (o.taken) return;
+    const cx = (o.x + o.w / 2 - f.camX) * UNIT;
+    if (cx > VIEW_W + 40 || cx < -40) return;
+    const cy = FLOOR_Y - (o.y + o.h / 2) * UNIT + Math.sin(f.time * 3 + o.x) * 3;
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (p < 1) {
+      ctx.globalAlpha = p;
+      ctx.scale(easeOut(p), easeOut(p));
+    }
+    this.coinShape(COIN_R * UNIT * 1.15, Math.max(0.2, Math.abs(Math.cos(f.time * 4 + o.x * 0.7))));
+    ctx.restore();
+  }
+
+  /** Coin centred on the origin; `spin` squashes it horizontally (1 = face on). */
+  coinShape(r, spin = 1) {
+    const { ctx } = this;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * spin, r, 0, 0, Math.PI * 2);
+    ctx.fillStyle = col(COIN);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = col(INK);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * spin * 0.6, r * 0.6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = col(COIN_LIGHT);
+    ctx.fill();
+    ctx.fillStyle = col(INK, 0.55);
+    ctx.fillRect(-r * spin * 0.12, -r * 0.3, Math.max(1.5, r * spin * 0.24), r * 0.6);
+  }
+
+  drawPortal(o, f, p = 1) {
     const { ctx } = this;
     const x = (o.x - f.camX) * UNIT;
     if (x > VIEW_W + 60 || x < -60) return;
-    const c = PORTAL_COLORS[o.mode] || ACID;
+    const isView = o.mode === undefined;
+    const c = o.mode
+      ? PORTAL_COLORS[o.mode]
+      : o.mirror !== undefined
+        ? PORTAL_COLORS.mirror
+        : PORTAL_COLORS.flip;
     const top = 0;
     const bottom = FLOOR_Y;
+    ctx.save();
+    if (p < 1) {
+      ctx.globalAlpha = p;
+      ctx.translate(x, 0);
+      ctx.scale(easeOut(p), 1);
+      ctx.translate(-x, 0);
+    }
     const g = ctx.createLinearGradient(x - 46, 0, x + 46, 0);
     g.addColorStop(0, col(c, 0));
     g.addColorStop(0.5, col(c, 0.5));
@@ -381,17 +568,48 @@ export class Renderer {
       const y = bottom - (((f.time * 260 + i * 90) % (bottom + 60)) - 30);
       ctx.fillRect(x - 20 + (i % 3) * 18, y, 6, 26);
     }
-    // arcs
+    // rings (view portals get a second, wider one so they read differently)
+    const gy = FLOOR_Y - 3.4 * UNIT;
     ctx.strokeStyle = col(c, 0.95);
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.ellipse(x, FLOOR_Y - 3.4 * UNIT, 34, 120, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, gy, 34, 120, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.font = `700 22px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = col([255, 255, 255]);
-    ctx.fillText(o.mode === "cube" ? "◼" : o.mode === "ship" ? "▶" : "◉", x, FLOOR_Y - 3.4 * UNIT);
+    if (isView) {
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x, gy, 52, 150, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // icon (drawn as shapes so it never gets mirrored into unreadable text)
+    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    const tri = (x1, y1, x2, y2, x3, y3, filled) => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.closePath();
+      if (filled) ctx.fill();
+      else ctx.stroke();
+    };
+    if (o.mode === "cube") ctx.fillRect(x - 9, gy - 9, 18, 18);
+    else if (o.mode === "ship") tri(x - 10, gy - 11, x + 12, gy, x - 10, gy + 11, true);
+    else if (o.mode === "ufo") {
+      ctx.beginPath();
+      ctx.arc(x, gy, 11, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (o.mirror !== undefined) {
+      // ◀ ▶ : solid when switching the reversal on, outlined when switching it off
+      tri(x - 5, gy - 11, x - 5, gy + 11, x - 24, gy, o.mirror);
+      tri(x + 5, gy - 11, x + 5, gy + 11, x + 24, gy, o.mirror);
+    } else {
+      // ▲ ▼
+      tri(x - 11, gy - 5, x + 11, gy - 5, x, gy - 24, o.flip);
+      tri(x - 11, gy + 5, x + 11, gy + 5, x, gy + 24, o.flip);
+    }
+    ctx.restore();
   }
 
   // ---- player ---------------------------------------------------------------
@@ -405,6 +623,13 @@ export class Renderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(px, py);
+    // after a revive the player is a flickering ghost (faster flicker as it runs out)
+    const ghost = sim.ghost > 0;
+    if (ghost) {
+      const on = Math.sin(f.time * (sim.ghost < 0.6 ? 46 : 24)) > -0.15;
+      ctx.globalAlpha = on ? 0.6 : 0.28;
+    }
+    ctx.save();
     if (sim.mode === "cube") {
       ctx.rotate(f.rot);
       this.cubeBody(0.46 * UNIT * 2);
@@ -414,6 +639,16 @@ export class Renderer {
     } else {
       ctx.rotate(clamp(-sim.vy * 0.012, -0.25, 0.25));
       this.ufoBody(f.time);
+    }
+    ctx.restore();
+    if (ghost) {
+      // a thin gold ring marks the shield
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = col(COIN);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.78 * UNIT, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -523,6 +758,28 @@ export class Renderer {
     }
   }
 
+  /** "+10" popping up where a coin was taken (placed through the view flip, upright on screen). */
+  drawFloaters(f, mx, fy) {
+    const list = f.floaters;
+    if (!list || !list.length) return;
+    const { ctx } = this;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 28px ${FONT}`;
+    ctx.lineWidth = 6;
+    for (const p of list) {
+      const a = clamp(p.life / p.max, 0, 1);
+      const sx = (p.x - f.camX) * UNIT;
+      const sy = FLOOR_Y - p.y * UNIT;
+      const px = VIEW_W / 2 + mx * (sx - VIEW_W / 2);
+      const py = VIEW_H / 2 + fy * (sy - VIEW_H / 2) - (1 - a) * 56;
+      ctx.strokeStyle = `rgba(10,6,24,${a})`;
+      ctx.strokeText(p.text, px, py);
+      ctx.fillStyle = `rgba(255,196,0,${a})`;
+      ctx.fillText(p.text, px, py);
+    }
+  }
+
   // ---- HUD + overlays -------------------------------------------------------
 
   drawHud(f) {
@@ -535,6 +792,20 @@ export class Renderer {
     ctx.fillStyle = "#fff";
     ctx.font = `700 40px ${MONO}`;
     ctx.fillText(pad6(f.score), 34, 46);
+
+    // coins collected this run (+10 points each) and the lifetime total
+    ctx.save();
+    ctx.translate(48, 112);
+    this.coinShape(12, 1);
+    ctx.restore();
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = col(COIN);
+    ctx.font = `700 26px ${MONO}`;
+    ctx.fillText(`×${f.coins || 0}`, 68, 113);
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.font = `700 13px ${FONT}`;
+    ctx.fillText(`TOTAL ${(f.totalCoins || 0).toLocaleString("en-US")}`, 36, 134);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(255,255,255,0.65)";

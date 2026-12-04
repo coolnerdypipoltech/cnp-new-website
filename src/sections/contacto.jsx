@@ -149,6 +149,8 @@ function Contacto() {
   const [error, setError] = useState(null);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+   const [name, setName] = useState("");
+  const [info, setInfo] = useState("");
   const [visible, setVisible] = useState(false);
   const { isMobile } = useViewport();
   const sectionRef = useRef(null);
@@ -167,6 +169,15 @@ function Contacto() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    let messageToSend = message;
+    if (name) {
+      messageToSend = `Name: ${name}\n\n${message}`;
+    }
+    if (info) {
+      messageToSend = `Name: ${name}\nInfo: ${info}\n\n${message}`;
+    }
+
     try {
       const res = await fetch(SEND_EMAIL_URL, {
         method: "POST",
@@ -174,7 +185,7 @@ function Contacto() {
         body: JSON.stringify({
           email,
           asunto: "Nuevo mensaje desde el sitio",
-          texto: message,
+          texto: messageToSend,
         }),
       });
       if (!res.ok) throw new Error("Error al enviar");
@@ -230,6 +241,14 @@ function Contacto() {
           </h2>
 
           <form className="contacto__form" onSubmit={submit}>
+                          <input
+              className="field"
+              type="text"
+              placeholder="Your name"
+              aria-label="Name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
             <input
               className="field"
               type="email"
@@ -241,6 +260,16 @@ function Contacto() {
             />
             <input
               className="field"
+              type="text"
+              placeholder="Your info"
+              aria-label="Info"
+              value={info}
+              onChange={(e) => setInfo(e.target.value)}
+            />
+            
+            <textarea
+              className="field"
+              style={{height: "150px"}}
               type="text"
               placeholder="What's the message you're trying to send?"
               aria-label="Say hi"
@@ -256,7 +285,10 @@ function Contacto() {
                   ? "Sending…"
                   : "Send signal"}
             </button>
-            <p className="contacto__note">THIS SITE WAS NOT VIBE CODED</p>
+            <p className="contacto__note" style={{ marginBottom: "0px" }}>Or contact us at hola@coolnerdypipol.com</p>
+            <p className="contacto__note" style={{ fontSize: "12px", marginTop: "0px" }}>
+              THIS SITE WAS NOT VIBE CODED
+            </p>
             <SocialBar />
           </form>
 
@@ -295,7 +327,7 @@ function Contacto() {
         </div>
 
         <p className="footer__copy">
-          © 2026 Cool Nerdy People. All rights reserved. Unauthorized
+          © 2026 - 2027 Cool Nerdy People. All rights reserved. Unauthorized
           reproduction or use of any content, concept, visual identity or
           creative work is strictly prohibited. We curate what we share. Respect
           it.

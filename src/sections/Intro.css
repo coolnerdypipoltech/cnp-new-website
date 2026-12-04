@@ -19,3 +19,42 @@
   height: 100%;
   object-fit: cover;
 }
+
+.hero__logo{
+  position: absolute;
+  top: -20%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20vw;
+  height: auto;
+  opacity: 1;
+}
+
+@media (max-width: 1200px) {
+  .hero__logo {
+    top: -30%;
+    width: 30vw;
+  }
+}
+
+@media (max-width: 1100px) {
+  .hero__logo {
+    top: -25%;
+    width: 30vw;
+  }
+}
+
+@media (max-width: 900px) {
+  .hero__logo {
+    top: -30%;
+    width: 30vw;
+    min-width: 200px;
+  }
+}
+
+@media (max-height: 900px) {
+  .hero__logo {
+    top: -30%;
+    min-width: 200px;
+  }
+}

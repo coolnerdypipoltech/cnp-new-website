@@ -67,13 +67,25 @@ function Services() {
   const navigate = useNavigate()
   const [ballStage, setBallStage] = useState(null);
   const [selectedBallImg, setSelectedBallImg] = useState(null);
+  const [spotifyOpen, setSpotifyOpen] = useState(false);
     const [visible, setVisible] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const { isMobile } = useViewport();
   const { isTrueMobile } = useViewport();
-  useBodyScrollLock(Boolean(ballStage));
+  useBodyScrollLock(Boolean(ballStage) || spotifyOpen);
   const sectionRef = useRef(null);
   const orbitSectionRef = useRef(null);
+
+  const openSpotify = useCallback(() => setSpotifyOpen(true), []);
+  const closeSpotify = useCallback(() => setSpotifyOpen(false), []);
+
+  // Esc closes the Spotify popup
+  useEffect(() => {
+    if (!spotifyOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setSpotifyOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [spotifyOpen]);
 
   const handleOrbit3Hover = useCallback(() => {
     const random =
@@ -166,6 +178,17 @@ function Services() {
     }, []);
 
 
+    let widthHelper = window.innerWidth *0.8;
+    let heightHelper = window.innerHeight * 0.8;
+
+    if(widthHelper > 800){
+      widthHelper = window.innerWidth / 1.5;
+    }
+
+    if(heightHelper > 800){
+      heightHelper = window.innerHeight / 1.5;
+    }
+
   return (
     <section
       className="section services"
@@ -244,6 +267,39 @@ function Services() {
         </div>
       )}
 
+      {/* Spotify playlist popup (orbit item 0) */}
+      {spotifyOpen && (
+        <div
+          className="spotify-popup-overlay"
+          onClick={closeSpotify}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Our curated playlist"
+        >
+
+            <button
+              type="button"
+              className="spotify-popup__close"
+              onClick={closeSpotify}
+              aria-label="Cerrar"
+            >
+              Cerrar
+            </button>
+            <iframe
+              title="Our curated playlist on Spotify"
+              src="https://open.spotify.com/embed/playlist/3AjBuezfnezarSSlu8V0yJ?utm_source=generator&si=15b96b40b6304802"
+              width={widthHelper}
+              height={heightHelper}
+              frameBorder="0"
+              allowFullScreen
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              loading="lazy"
+              style={{ borderRadius: "12px", display: "block", position: "absolute", top: heightHelper / 1.5, left: "50%", transform: "translate(-50%, -50%)" }}
+            />
+
+        </div>
+      )}
+
       <style>{`
         @keyframes ballFadeIn {
           from { opacity: 0; }
@@ -268,6 +324,7 @@ function Services() {
           responsive={true}
           showPath={false}
           itemCallbacks={{
+            0: { onHover: openSpotify },
             2: { onHover: handleOrbit3Hover, onLeave: handleOrbit3Leave },
             3: { onHover: () => window.open('https://www.goodreads.com/coolnerdypeople', '_blank') },
             5: { onHover: () => navigate('/game') },
