@@ -9,16 +9,16 @@ function Partners() {
     { name: 'Sponsor 1', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_1.png` },
     { name: 'Sponsor 4', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_4.png` },
     { name: 'Sponsor 5', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_5.png` },
-    { name: 'Sponsor 6', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_6.png` },
     { name: 'Sponsor 7', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_7.png` },
     { name: 'Sponsor 8', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_8.png` },
-    { name: 'Sponsor 9', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_9.png` },
     { name: 'Sponsor 10', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_10.png` },
     { name: 'Sponsor 13', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_13.png` },
-    { name: 'Sponsor 14', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_14.png` },
-    { name: 'Sponsor 15', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_15.png` },
-    { name: 'Sponsor 16', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_16.png` },
     { name: 'Sponsor 17', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_17.png` },
+    { name: 'Sponsor 15', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_15.png` },
+    { name: 'Sponsor 9', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_9.png` },
+    { name: 'Sponsor 16', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_16.png` },
+    
+    { name: 'Sponsor 14', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_14.png` },
     { name: 'Sponsor 18', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_18.png` },
     { name: 'Sponsor 19', image: `${process.env.PUBLIC_URL}/assets/partners/Logo_19.png` },
   ];
@@ -65,7 +65,7 @@ function Partners() {
         <div className="sponsors-scroll" ref={scrollRef}>
           {[...sponsors, ...sponsors].map((sponsor, index) => (
             <div key={index} className="sponsor-item">
-              <img loading="lazy" className='partner-image' src={sponsor.image} alt={sponsor.name} />
+              <img loading="lazy" className='partner-image'  src={sponsor.image} alt={sponsor.name} />
             </div>
           ))}
         </div>

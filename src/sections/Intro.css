@@ -21,40 +21,17 @@
 }
 
 .hero__logo{
-  position: absolute;
-  top: -20%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 20vw;
+  min-width: 300px;
+  align-self: center;
+  width: 45vw;
+  max-width: none;
   height: auto;
+  opacity: 0;
+  transform: translateY(24px) scale(0.94);
+  transition: opacity 1000ms ease, transform 1000ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hero__logo--visible {
   opacity: 1;
-}
-
-@media (max-width: 1200px) {
-  .hero__logo {
-    top: -30%;
-    width: 30vw;
-  }
-}
-
-@media (max-width: 1100px) {
-  .hero__logo {
-    top: -25%;
-    width: 30vw;
-  }
-}
-
-@media (max-width: 900px) {
-  .hero__logo {
-    top: -30%;
-    width: 30vw;
-    min-width: 200px;
-  }
-}
-
-@media (max-height: 900px) {
-  .hero__logo {
-    top: -30%;
-    min-width: 200px;
-  }
+  transform: translateY(0) scale(1);
 }

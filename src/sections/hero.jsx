@@ -1,11 +1,13 @@
 // ── HERO ──────────────────────────────────────────────────────────
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import SplitText from "../components/SplitText";
 import { useViewport } from "../context/ViewportContext";
 
 function Hero() {
   const heroRef = useRef(null);
   const videoRef = useRef(null);
+  const logoRef = useRef(null);
+  const [logoVisible, setLogoVisible] = useState(false);
   const { isMobile } = useViewport();
 
   useEffect(() => {
@@ -17,6 +19,24 @@ function Hero() {
       console.warn("Autoplay bloqueado:", err);
     });
   }, [isMobile]); // Re-ejecuta si cambia la fuente del video
+
+  useEffect(() => {
+    const logo = logoRef.current;
+    if (!logo) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setLogoVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+
+    observer.observe(logo);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <section
@@ -40,7 +60,7 @@ function Hero() {
       <video
         ref={videoRef}
         className="hero__bg-video"
-        src={isMobile ? `${process.env.PUBLIC_URL}/assets/videos/VIDEO_movil.mp4` : `${process.env.PUBLIC_URL}/assets/videos/VIDEO_WEB.mp4`}
+        src={isMobile ? `https://file.coolnerdypeople.com/videos/hero/VIDEO_movil.mp4` : `https://file.coolnerdypeople.com/videos/hero/VIDEO_WEB.mp4`}
         autoPlay
         loop
         muted
@@ -52,41 +72,14 @@ function Hero() {
       
 
       <div className="hero__content">
-        <img src={`${process.env.PUBLIC_URL}/assets/logo/CNP_Brand.png`} alt="Nerdy People" className="hero__logo" />
-        <SplitText
-      key={`text1`}
-      tag="h2"
-      text={"Coolture Creative Company"}
-      className="hero__head2 horizon reveal"
-      splitType="words"
-      delay={1020}
-      initialDelay={0}
-      duration={1.1}
-      ease="power3.out"
-      from={{ opacity: 0, }}
-      to={{ opacity: 1, y: 0 }}
-      threshold={0.1}
-      rootMargin="-60px"
-      textAlign="left"
-      style={{ color: "#ffffff", maxWidth: "80vw", minWidth: "300px" }}
-    />
-        <SplitText
-      key={`text2`}
-      tag="h1"
-      text={"Awakening human potential through creativity, culture & tech"}
-      className="hero__head horizon reveal"
-      splitType="words"
-      delay={1020}
-      initialDelay={0}
-      duration={1.1}
-      ease="power3.out"
-      from={{ opacity: 0, }}
-      to={{ opacity: 1, y: 0 }}
-      threshold={0.1}
-      rootMargin="-60px"
-      textAlign="left"
-      style={{ color: "#ffffff", maxWidth: "1000px", width: "100%" , minWidth: "300px" }}
-    />
+        <img
+          ref={logoRef}
+          src={`${process.env.PUBLIC_URL}/assets/logo/CNP_Brand.png`}
+          alt="Nerdy People"
+          className={`hero__logo${logoVisible ? " hero__logo--visible" : ""}`}
+        />
+
+        
       </div>
       
       <div className="hero__buttons">

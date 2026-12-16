@@ -2,6 +2,10 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import SplashCursor from "../components/SplashCursor";
 import OrbitImages from "../components/OrbitImages";
+import GoodreadsEmbed from "../components/GoodreadsEmbed";
+import BallRive from "../components/BallRive";
+import EmbedPopup from "../components/EmbedPopup";
+import YoutubePlaylist from "../components/YoutubePlaylist";
 import { useViewport } from "../context/ViewportContext";
 import { useNavigate } from 'react-router-dom'
 import useBodyScrollLock from "../hooks/useBodyScrollLock";
@@ -33,7 +37,7 @@ const ORBIT_IMAGES = [
   {
     a: `${PU}/assets/orbit/orbit5A.png`,
     b: `${PU}/assets/orbit/orbit5B.png`,
-    text: "Contact us",
+    text: "Watch List",
   },
   {
     a: `${PU}/assets/orbit/orbit6A.png`,
@@ -42,68 +46,49 @@ const ORBIT_IMAGES = [
   },
 ];
 
-const BallResponses = [
-  `${PU}/assets/orbit/8ball/bola-ocho_01.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_02.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_03.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_04.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_05.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_06.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_07.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_08.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_09.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_10.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_11.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_12.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_13.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_14.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_15.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_16.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_17.png`,
-  `${PU}/assets/orbit/8ball/bola-ocho_18.png`,
-];
+// "Watch List" popup: our YouTube playlist (embed/videoseries is YouTube's player for a whole playlist).
+// YoutubePlaylist lists its videos under the player, so changing the playlist here is all it takes.
+const YOUTUBE_EMBED =
+  "https://www.youtube.com/embed/videoseries?si=5-MK2h-cAOF9e06n&list=PLbAFXJC0J5GbfFf6WIaTQ_7ECy92C43Sg";
+
+const EMBED_IFRAME_STYLE = { borderRadius: "12px", display: "block" };
 
 function Services() {
   const navigate = useNavigate()
-  const [ballStage, setBallStage] = useState(null);
-  const [selectedBallImg, setSelectedBallImg] = useState(null);
+  const [ballOpen, setBallOpen] = useState(false);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [goodreadsOpen, setGoodreadsOpen] = useState(false);
+  const [youtubeOpen, setYoutubeOpen] = useState(false);
     const [visible, setVisible] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const { isMobile } = useViewport();
   const { isTrueMobile } = useViewport();
-  useBodyScrollLock(Boolean(ballStage) || spotifyOpen);
+  useBodyScrollLock(ballOpen || spotifyOpen || goodreadsOpen || youtubeOpen);
   const sectionRef = useRef(null);
   const orbitSectionRef = useRef(null);
 
   const openSpotify = useCallback(() => setSpotifyOpen(true), []);
   const closeSpotify = useCallback(() => setSpotifyOpen(false), []);
+  const openGoodreads = useCallback(() => setGoodreadsOpen(true), []);
+  const closeGoodreads = useCallback(() => setGoodreadsOpen(false), []);
+  const openYoutube = useCallback(() => setYoutubeOpen(true), []);
+  const closeYoutube = useCallback(() => setYoutubeOpen(false), []);
 
-  // Esc closes the Spotify popup
+  // Esc closes the Spotify / Goodreads / YouTube popup
   useEffect(() => {
-    if (!spotifyOpen) return undefined;
-    const onKey = (e) => { if (e.key === "Escape") setSpotifyOpen(false); };
+    if (!spotifyOpen && !goodreadsOpen && !youtubeOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setSpotifyOpen(false);
+      setGoodreadsOpen(false);
+      setYoutubeOpen(false);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [spotifyOpen]);
+  }, [spotifyOpen, goodreadsOpen, youtubeOpen]);
 
-  const handleOrbit3Hover = useCallback(() => {
-    const random =
-      BallResponses[Math.floor(Math.random() * BallResponses.length)];
-
-
-    setSelectedBallImg(random);
-    setBallStage("prompt");
-  }, []);
-
-  const handleDareClick = useCallback(() => {
-    setBallStage("result");
-  }, []);
-
-  const closeBallModal = useCallback(() => {
-    setBallStage(null);
-    setSelectedBallImg(null);
-  }, []);
+  const openBall = useCallback(() => setBallOpen(true), []);
+  const closeBallModal = useCallback(() => setBallOpen(false), []);
 
   const handleOrbit3Leave = useCallback(() => {
     // keep visible until click
@@ -151,10 +136,11 @@ function Services() {
   const radiusYHelper = () => {
     let size = 250;
     if (windowWidth < 700) {
-      size = 800;
+      size = 820;
     }else{
       if(windowWidth < 1200){
-        size = 300;
+        size = 
+        400;
       }
     }
 
@@ -163,10 +149,6 @@ function Services() {
     return size;
   }
 
-    const scrollTo = (id) => {
-    const el = document.getElementById(id);
-    if (el) window.scrollTo({ top: el.offsetTop, behavior: "smooth" });
-  };
 
     useEffect(() => {
       const observer = new IntersectionObserver(
@@ -189,6 +171,9 @@ function Services() {
       heightHelper = window.innerHeight / 1.5;
     }
 
+    // phones: no fixed size here, .embed-popup (styles.css) fills the screen
+    const embedSize = isMobile ? {} : { width: widthHelper, height: heightHelper };
+
   return (
     <section
       className="section services"
@@ -198,106 +183,66 @@ function Services() {
     >
       {visible && !isTrueMobile && <SplashCursor boundsRef={sectionRef} />}
 
-      {/* 8-ball overlay */}
-      {ballStage && (
+      {/* 8-ball overlay: no card, the ball on the dark backdrop */}
+      {ballOpen && (
         <div style={{ display: "flex", justifyContent: "center", alignItems: "center", position: "fixed", top: 0, left: 0, width: "100vw", height: "100dvh", backgroundColor: "rgba(0, 0, 0, 0.8)", zIndex: 1000 }}>
-          <button
-            className="modal__close modal__close--outside ball-close"
-
-            onClick={closeBallModal}
-            aria-label="Cerrar"
-          >
-            <p style={{ color: "#ffffff" }}>Cerrar</p>
-          </button>
           <div
-          className="ball-container"
-            style={{
-              background: `url(${PU}/assets/bg_8ball.png) no-repeat center center / cover`,
-
-              animation: "ballFadeIn 0.4s ease forwards",
-            }}
+            className="ball-container"
+            style={{ animation: "ballFadeIn 0.4s ease forwards" }}
           >
-            {ballStage === "prompt" ? (
-              <>
-                <p className="ball-title">ONE QUESTION ONLY</p>
-                <div className="breathing-ani" style={{ width: "100%", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", flex: 1 }}>
-                  <img
-                    src={`${PU}/assets/bola8_blank.png`}
-                    alt="8ball"
-                    draggable={false}
-                    className="ball-img2"
-                    style={{ paddingTop: 0 }}
-                    loading="lazy"
-                  />
-                  
-                </div>
-                <button
-                    className="btn-signal dare-btn"
-                    onClick={handleDareClick}
-                    aria-label="DARE"
-                    
-                  >
-                    DARE!
-                  </button>
-              </>
-            ) : (
-              <>
-                <p className="ball-title">La bola Cool Nerdy People dice:</p>
-                <div className="breathing-ani" style={{ width: "100%", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", flex: 1 }}>
-                  <img
-                    src={selectedBallImg}
-                    alt="8ball response"
-                    draggable={false}
-                    className="ball-img"
-                    loading="lazy"
-                  />
-                </div>
-                                <button
-                    className="btn-signal dare-btn"
-                    onClick={handleOrbit3Hover}
-                    style={{ scale: "1" }}
-                    aria-label="DARE"
-                    
-                  >
-                    Go again
-                  </button>
-              </>
-            )}
+            
+            <p className="ball-hint">THE 
+              <span style={{fontWeight: 800}}> CNP</span> ORACLE</p>
+            {/* the X sits right next to the title, at its top-right */}
+            <div className="ball-title-row">
+              <p className="ball-title">LESS OVERTHINKING. <br></br> MORE SHAKING.</p>
+              <button
+                className="modal__close modal__close--frame"
+                onClick={closeBallModal}
+                aria-label="Cerrar"
+                
+              >
+                <img src={`${process.env.PUBLIC_URL}/assets/icons/close_24dp.svg`} alt="" />
+              </button>
+            </div>
+            <p className="ball-hint">Think of a question</p>
+            <BallRive />
           </div>
         </div>
       )}
 
+
+
+
       {/* Spotify playlist popup (orbit item 0) */}
       {spotifyOpen && (
-        <div
-          className="spotify-popup-overlay"
-          onClick={closeSpotify}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Our curated playlist"
-        >
+        <EmbedPopup label="Our curated playlist" {...embedSize} onClose={closeSpotify} isSpotify={true}>
+          <iframe
+            title="Our curated playlist on Spotify"
+            src="https://open.spotify.com/embed/playlist/755t8XpD49Mr48HcFJn8qK?utm_source=generator&theme=0&si=a0c91e2e5dcd465f"
+            width="100%"
+            height="100%"
+            frameBorder="0"
+            allowFullScreen
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+            style={EMBED_IFRAME_STYLE}
+          />
+        </EmbedPopup>
+      )}
 
-            <button
-              type="button"
-              className="spotify-popup__close"
-              onClick={closeSpotify}
-              aria-label="Cerrar"
-            >
-              Cerrar
-            </button>
-            <iframe
-              title="Our curated playlist on Spotify"
-              src="https://open.spotify.com/embed/playlist/3AjBuezfnezarSSlu8V0yJ?utm_source=generator&si=15b96b40b6304802"
-              width={widthHelper}
-              height={heightHelper}
-              frameBorder="0"
-              allowFullScreen
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              style={{ borderRadius: "12px", display: "block", position: "absolute", top: heightHelper / 1.5, left: "50%", transform: "translate(-50%, -50%)" }}
-            />
+      {/* Goodreads bookshelf popup (orbit item 3) */}
+      {goodreadsOpen && (
+        <EmbedPopup label="Our bookshelf on Goodreads" {...embedSize} onClose={closeGoodreads} isGoodReads={true}>
+          <GoodreadsEmbed width="100%" height="100%" />
+        </EmbedPopup>
+      )}
 
-        </div>
+      {/* Watch List popup (orbit item 4, the TV) */}
+      {youtubeOpen && (
+        <EmbedPopup label="Our Watch List on YouTube" className="embed-popup--youtube" onClose={closeYoutube}>
+          <YoutubePlaylist embedUrl={YOUTUBE_EMBED} title="Our Watch List on YouTube" />
+        </EmbedPopup>
       )}
 
       <style>{`
@@ -311,8 +256,8 @@ function Services() {
         }
       `}</style>
 
-      {!ballStage && (
-        <div className="services__stage" ref={orbitSectionRef}>
+      {/* the orbit and the SPARK heading stay mounted behind every popup, the 8-ball included */}
+      <div className="services__stage" ref={orbitSectionRef}>
         <OrbitImages
           images={ORBIT_IMAGES}
           shape="ellipse"
@@ -325,14 +270,13 @@ function Services() {
           showPath={false}
           itemCallbacks={{
             0: { onHover: openSpotify },
-            2: { onHover: handleOrbit3Hover, onLeave: handleOrbit3Leave },
-            3: { onHover: () => window.open('https://www.goodreads.com/coolnerdypeople', '_blank') },
+            2: { onHover: openBall, onLeave: handleOrbit3Leave },
+            3: { onHover: openGoodreads },
             5: { onHover: () => navigate('/game') },
-            4: { onHover: () => scrollTo("contacto") }
+            4: { onHover: openYoutube }
           }}
           centerContent={
-
-            !ballStage ? (<div className="services__center">
+            <div className="services__center">
               <h2 className="horizon services__head reveal">
                 Get
                 <br />
@@ -353,11 +297,10 @@ function Services() {
 
                   
                 </p>}
-            </div>) : null
+            </div>
           }
         />
       </div>
-      )}
     </section>
   );
 }

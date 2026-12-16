@@ -1,7 +1,12 @@
 /* =============================================================
-   CNP DASH — arcade UI around the canvas game
-   Every size inside .dg-stage is in `em`; DinoGame.jsx sets the stage
-   font-size to (stage width / 80), so the whole overlay scales with it.
+   CNP DASH — UI around the canvas game (built from the Figma file)
+
+   Sizes are written as `calc(N * var(--u))`, where N is the Figma px at
+   the 1280 px design width. DinoGame.jsx sets --u to stage width / 1280
+   (see fit()), so the whole overlay scales with the stage.
+
+   Fonts: Figma's "TikTok Sans" is the site's Horizon (--font-display),
+   Figma's Montserrat is --font-body.
    ============================================================= */
 
 .dg-root {
@@ -10,18 +15,33 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #05020f;
+  background: #000;
   overflow: hidden;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  font-family: var(--font-body, system-ui, sans-serif);
+  font-family: var(--font-body, "Montserrat", system-ui, sans-serif);
 }
 
 /* the 16:9 play area, letterboxed to fit the screen */
 .dg-stage {
+  --u: 1px; /* 1 Figma px, set from the real width by DinoGame.jsx */
+  --dg-panel: #1e232c;
+  --dg-lime: #e5ff21;
+  --dg-acid: #e2ff0d;
+  --dg-purple: #9747ff;
+  --dg-pink: #da48ac;
+  --dg-pink-dark: #b53f90;
+  --dg-slot: #2d3543;
+  --dg-coral: #f95c4b;
+  --dg-grey: #aca8b4;
+  --dg-stone: #d9d9d9;
+  --dg-white: #fffefe;
+  --dg-display: var(--font-display, "Horizon", "Arial Black", sans-serif);
+  --dg-body: var(--font-body, "Montserrat", system-ui, sans-serif);
+
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));
   width: min(100dvw, calc(100dvh * 16 / 9));
@@ -30,7 +50,7 @@
   color: #fff;
   background: #000;
   overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 0 6em rgba(130, 12, 234, 0.35);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 .dg-canvas {
@@ -58,13 +78,11 @@
 
 .dg-root button {
   cursor: pointer; /* the site hides the cursor on buttons; here we need it */
-  font-family: var(--font-display, "Arial Black", sans-serif);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: inherit;
+  font-family: var(--font-display, "Horizon", "Arial Black", sans-serif);
+  font-weight: 400;
 }
 
-/* ---- overlays & panels ------------------------------------------------ */
+/* ---- overlay & panel shell -------------------------------------------- */
 
 .dg-overlay {
   position: absolute;
@@ -72,273 +90,417 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 2, 15, 0.55);
-  animation: dg-fade 220ms ease-out both;
+  animation: dg-fade 220ms ease-out both; /* the dimming itself is drawn on the canvas, under the HUD */
 }
 
 .dg-panel {
-  width: min(34em, 92%);
-  max-height: 94%;
-  overflow: hidden;
-  padding: 1.5em 2em 1.4em;
+  position: relative;
+  box-sizing: border-box;
+  width: calc(635 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  background: rgba(8, 4, 26, 0.93);
-  border: 0.2em solid var(--cnp-acid, #e2ff0d);
-  box-shadow: 0.5em 0.5em 0 rgba(0, 0, 0, 0.6), 0 0 3em rgba(226, 255, 13, 0.18);
+  color: #fff;
+  background: var(--dg-panel);
+  border-radius: calc(30 * var(--u));
   animation: dg-pop 260ms var(--ease-bounce, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
 }
+.dg-panel--title {
+  height: calc(442 * var(--u));
+  gap: calc(24 * var(--u));
+}
+.dg-panel--scores {
+  height: calc(442 * var(--u));
+  gap: calc(24 * var(--u));
+  background: var(--dg-pink);
+}
+.dg-panel--pause {
+  height: calc(253 * var(--u));
+  gap: calc(20 * var(--u));
+  background: var(--dg-purple);
+}
+/* new high score / game over / continue: same card, grows with its lines */
+.dg-panel--entry,
+.dg-panel--result {
+  min-height: calc(470 * var(--u));
+  padding: calc(37 * var(--u)) 0;
+  gap: calc(36 * var(--u));
+}
+.dg-panel--result {
+  min-height: calc(442 * var(--u));
+  gap: calc(28 * var(--u));
+}
 
-.dg-title {
+/* ---- type --------------------------------------------------------------- */
+
+.dg-h1,
+.dg-h2 {
   margin: 0;
-  font-family: var(--font-display, "Arial Black", sans-serif);
+  font-family: var(--dg-display);
   font-weight: 400;
-  font-size: 4.6em;
-  line-height: 0.95;
-  letter-spacing: 0.02em;
-  color: var(--cnp-acid, #e2ff0d);
-  text-shadow: 0.05em 0.05em 0 var(--cnp-magenta, #d142a4), 0.1em 0.1em 0 var(--cnp-indigo, #5944ff);
-}
-
-.dg-heading {
-  margin: 0 0 0.3em;
-  font-family: var(--font-display, "Arial Black", sans-serif);
-  font-weight: 400;
-  font-size: 2.6em;
-  line-height: 1;
-  color: var(--cnp-acid, #e2ff0d);
-  text-shadow: 0.06em 0.06em 0 var(--cnp-indigo, #5944ff);
-}
-.dg-heading--bad {
-  color: var(--cnp-coral, #f95c4b);
-  text-shadow: 0.06em 0.06em 0 rgba(0, 0, 0, 0.7);
-}
-
-.dg-kicker {
-  margin: 0 0 0.2em;
-  font-family: var(--font-display, "Arial Black", sans-serif);
-  font-size: 1.5em;
-  color: var(--cnp-acid, #e2ff0d);
-}
-
-.dg-sub {
-  margin: 0.5em 0 0;
-  font-size: 0.95em;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: rgba(255, 255, 255, 0.75);
-}
-.dg-best {
-  margin: 0.8em 0 0;
-  font-size: 1.1em;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: rgba(255, 255, 255, 0.7);
-}
-.dg-best b,
-.dg-hl {
-  color: var(--cnp-acid, #e2ff0d);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
-.dg-score-big {
-  margin: 0.1em 0;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-weight: 800;
-  font-size: 3.6em;
   line-height: 1.1;
-  letter-spacing: 0.06em;
+  letter-spacing: -0.02em;
   color: #fff;
-  text-shadow: 0 0 0.5em rgba(226, 255, 13, 0.45);
+}
+.dg-h1 {
+  font-size: calc(40 * var(--u));
+}
+.dg-h2 {
+  font-size: calc(30 * var(--u));
+}
+.dg-h2--acid {
+  color: var(--dg-lime);
+}
+.dg-h2--bad {
+  color: var(--dg-coral);
 }
 
-/* coins */
-.dg-coin {
-  display: inline-block;
-  width: 0.95em;
-  height: 0.95em;
-  margin-right: 0.35em;
-  vertical-align: -0.12em;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%, #ffee8c 0 38%, #ffc400 40%);
-  border: 0.12em solid var(--cnp-ink, #191919);
-  box-shadow: 0 0 0.7em rgba(255, 196, 0, 0.45);
+/* Montserrat SemiBold numbers */
+.dg-score {
+  margin: 0;
+  font-family: var(--dg-body);
+  font-weight: 600;
+  font-size: calc(48 * var(--u));
+  line-height: normal;
+  color: var(--dg-white);
+  font-variant-numeric: tabular-nums;
 }
-.dg-coins {
-  margin: 0.7em 0 0;
-  font-size: 1.05em;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: rgba(255, 255, 255, 0.72);
-}
-.dg-coins b {
-  color: #ffc400;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-.dg-breakdown {
-  margin: 0.1em 0 0.4em;
-  font-size: 0.85em;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: rgba(255, 255, 255, 0.6);
-}
-.dg-breakdown b {
-  color: #fff;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+.dg-score--xl {
+  font-size: calc(60 * var(--u));
 }
 
-.dg-help {
-  margin: 1.1em 0 0;
-  font-size: 0.8em;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: rgba(255, 255, 255, 0.5);
+/* headline + big score travel together (no panel gap between them) */
+.dg-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-.dg-help--tight {
-  margin-top: 0.5em;
+/* "ENTER YOUR NAME" + the slots */
+.dg-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+
+.dg-headline {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+.dg-sparkle {
+  width: calc(20 * var(--u));
+  height: calc(24 * var(--u));
+  display: block;
+}
+
+/* "DISTANCE: 001518" lines */
+.dg-stats {
+  display: grid;
+  row-gap: calc(6 * var(--u));
+  font-family: var(--dg-body);
+  font-weight: 700;
+  font-size: calc(16.2 * var(--u));
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--dg-stone);
+}
+.dg-stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(16 * var(--u));
+  margin: 0;
+  width: calc(360 * var(--u));
+}
+.dg-stat b {
+  font-weight: 700;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+}
+.dg-stat b.is-hl {
+  color: var(--dg-acid);
 }
 
 .dg-label {
   display: block;
-  margin: 0.9em 0 0.5em;
-  font-size: 0.9em;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: var(--cnp-sky, #2892fb);
+  margin: 0;
+  font-family: var(--dg-display);
+  font-size: calc(16 * var(--u));
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--dg-coral);
 }
 
-/* ---- buttons --------------------------------------------------------- */
-
-.dg-actions {
+.dg-note {
+  margin: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1em;
-  margin-top: 1.3em;
-}
-.dg-actions--col {
-  flex-direction: column;
-  gap: 0.7em;
+  font-family: var(--dg-body);
+  font-weight: 700;
+  font-size: calc(13 * var(--u));
+  letter-spacing: -0.01em;
+  color: var(--dg-grey);
 }
 
-.dg-btn {
-  min-width: 11em;
+/* ---- title -------------------------------------------------------------- */
+
+.dg-logo {
+  width: calc(360 * var(--u));
+  height: calc(93 * var(--u));
+  object-fit: cover;
+  display: block;
+}
+.dg-lede {
+  margin: 0;
+  width: calc(360 * var(--u));
+  font-family: var(--dg-body);
+  font-weight: 500;
+  font-size: calc(18 * var(--u));
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.dg-lede b {
+  font-weight: 700;
+}
+
+/* "FIRST PLACE: NAME ........ 000000", under the panel */
+.dg-leader {
+  position: absolute;
+  top: calc(100% + 38 * var(--u));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(360 * var(--u));
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--dg-body);
+  font-weight: 700;
+  font-size: calc(16.2 * var(--u));
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--dg-stone);
   white-space: nowrap;
-  padding: 0.7em 1.4em;
-  font-size: 1.15em;
-  line-height: 1;
-  background: var(--cnp-acid, #e2ff0d);
-  color: var(--cnp-ink, #191919) !important;
-  border: 0.16em solid var(--cnp-ink, #191919);
-  box-shadow: 0.25em 0.25em 0 rgba(0, 0, 0, 0.65);
-  transition: transform 120ms ease-out, box-shadow 120ms ease-out, background 120ms;
+  text-transform: uppercase;
 }
-.dg-btn--big {
-  font-size: 1.5em;
+.dg-caps {
+  text-transform: uppercase;
 }
-.dg-btn--ghost {
-  background: transparent;
-  color: #fff !important;
-  border-color: var(--cnp-acid, #e2ff0d);
+
+/* ---- buttons ------------------------------------------------------------ */
+
+.dg-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  flex: none;
+  width: calc(230 * var(--u));
+  height: calc(49 * var(--u));
+  padding: 0 calc(15 * var(--u));
+  border: 0;
+  border-radius: 100px;
+  font-size: calc(14 * var(--u));
+  line-height: normal;
+  white-space: nowrap;
+  text-transform: none;
+  color: var(--dg-white);
+  transition: transform 120ms ease-out, filter 120ms ease-out, opacity 120ms;
 }
-.dg-btn:hover:not(:disabled) {
-  transform: translate(-0.08em, -0.08em);
-  box-shadow: 0.35em 0.35em 0 rgba(0, 0, 0, 0.65);
+.dg-btn--lime {
+  background: var(--dg-lime);
+  color: #000;
 }
-.dg-btn--ghost:hover:not(:disabled) {
-  background: rgba(226, 255, 13, 0.14);
+.dg-btn--acid {
+  background: var(--dg-acid);
+  color: #191919;
 }
-.dg-btn:active:not(:disabled) {
-  transform: translate(0.12em, 0.12em);
-  box-shadow: 0.08em 0.08em 0 rgba(0, 0, 0, 0.65);
+.dg-btn--purple {
+  background: var(--dg-purple);
+}
+.dg-btn--pink {
+  background: var(--dg-pink);
+}
+.dg-btn--dark {
+  background: var(--dg-panel);
+}
+.dg-btn--black {
+  background: #000;
+}
+.dg-btn:hover:not(:disabled):not(.is-arming) {
+  transform: translateY(calc(-2 * var(--u)));
+  filter: brightness(1.08);
+}
+.dg-btn:active:not(:disabled):not(.is-arming) {
+  transform: translateY(calc(1 * var(--u)));
+  filter: brightness(0.95);
 }
 .dg-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: not-allowed !important;
 }
-/* "revive" button: price tag in coins, locked for a moment after the crash */
-.dg-coin--btn {
-  width: 0.8em;
-  height: 0.8em;
-  margin: 0 0.3em 0 0.15em;
-  vertical-align: -0.08em;
-  box-shadow: none;
-}
-.dg-btn--buy.is-arming {
+/* the revive button is locked for a moment after the crash */
+.dg-btn.is-arming {
   opacity: 0.4;
   pointer-events: none;
 }
 
-.dg-link {
-  padding: 0.5em 0.8em;
-  font-size: 0.95em;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.7) !important;
-  background: none;
-  border: none;
-  border-bottom: 0.12em solid transparent;
+.dg-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(24 * var(--u));
 }
-.dg-link:hover {
-  color: var(--cnp-acid, #e2ff0d) !important;
-  border-bottom-color: currentColor;
-}
-
-.dg-root :focus-visible {
-  outline: 0.16em solid var(--cnp-sky, #2892fb);
-  outline-offset: 0.2em;
-}
-
-/* in-game pause button */
-.dg-pause {
-  position: absolute;
-  top: 3.4%;
-  right: 2.4%;
-  width: 3em;
-  height: 3em;
+/* name entry / game over: three pills side by side; the width follows the label */
+.dg-row-btns {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.28em;
-  background: rgba(8, 4, 26, 0.55);
-  border: 0.14em solid rgba(255, 255, 255, 0.7);
-  border-radius: 0.3em;
-  transition: background 120ms, border-color 120ms;
+  gap: calc(24 * var(--u));
 }
-.dg-pause span {
-  width: 0.28em;
-  height: 1.05em;
-  background: #fff;
-}
-.dg-pause:hover {
-  background: rgba(226, 255, 13, 0.25);
-  border-color: var(--cnp-acid, #e2ff0d);
+.dg-row-btns .dg-btn:not(.dg-btn--wide) {
+  width: auto;
+  min-width: calc(120 * var(--u));
+  padding: 0 calc(46 * var(--u));
 }
 
-/* ---- name entry ------------------------------------------------------ */
+.dg-coin {
+  display: inline-block;
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #ffee8c 0 38%, #ffc400 40%);
+  border: 0.12em solid #191919;
+}
+.dg-coin--sm {
+  width: 1em;
+  height: 1em;
+  margin: 0 0.4em 0 0;
+}
+.dg-btn .dg-coin--sm {
+  margin: 0 0 0 0.2em;
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.dg-root :focus-visible {
+  outline: calc(3 * var(--u, 1px)) solid #fff;
+  outline-offset: calc(3 * var(--u, 1px));
+}
+
+/* ---- round icon buttons (back arrow, pause) ------------------------------ */
+
+.dg-icon {
+  width: calc(49 * var(--u));
+  height: calc(49 * var(--u));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  line-height: 0;
+  transition: transform 120ms ease-out, filter 120ms ease-out;
+}
+.dg-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dg-icon:hover:not(:disabled) {
+  transform: scale(1.07);
+  filter: brightness(1.25);
+}
+.dg-icon:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.dg-icon:disabled {
+  opacity: 0.45;
+  cursor: default !important;
+}
+
+.dg-corner {
+  position: absolute;
+  left: calc(30 * var(--u));
+  top: calc(38 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--u));
+}
+
+/* in-game pause button: lives where the HUD's score block starts, above the panels so it can resume */
+.dg-pause {
+  position: absolute;
+  left: calc(53 * var(--u));
+  top: calc(38 * var(--u));
+  z-index: 3;
+}
+
+/* lifetime coins, top right of the title */
+.dg-wallet {
+  position: absolute;
+  right: calc(53 * var(--u));
+  top: calc(38 * var(--u));
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: var(--dg-display);
+  font-size: calc(14 * var(--u));
+  color: var(--dg-grey);
+}
+.dg-wallet span {
+  line-height: calc(14 * var(--u));
+}
+.dg-wallet b {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--dg-body);
+  font-weight: 600;
+  font-size: calc(32 * var(--u));
+  line-height: normal;
+  color: #ffc400;
+}
+.dg-wallet .dg-coin {
+  font-size: calc(32 * var(--u));
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.25em;
+}
+
+/* ---- name entry ---------------------------------------------------------- */
 
 .dg-slots {
   position: relative;
   display: flex;
-  justify-content: center;
-  gap: 0.35em;
+  gap: calc(8 * var(--u));
   cursor: text;
 }
 .dg-slot {
-  width: 1.9em;
-  height: 2.3em;
+  box-sizing: border-box;
+  width: calc(54 * var(--u));
+  height: calc(66 * var(--u));
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-weight: 800;
-  font-size: 1.9em;
+  border-radius: calc(9 * var(--u));
+  font-family: var(--dg-display);
+  font-size: calc(32 * var(--u));
   line-height: 1;
-  color: var(--cnp-acid, #e2ff0d);
-  background: rgba(255, 255, 255, 0.06);
-  border-bottom: 0.1em solid rgba(255, 255, 255, 0.55);
+  color: var(--dg-white);
+  background: var(--dg-slot);
 }
 .dg-slot.is-caret {
-  border-bottom-color: var(--cnp-acid, #e2ff0d);
-  background: rgba(226, 255, 13, 0.14);
+  background: #3a4457;
+  box-shadow: inset 0 calc(-4 * var(--u)) 0 var(--dg-lime);
   animation: dg-caret 0.9s steps(1) infinite;
 }
 .dg-slots__input {
@@ -351,49 +513,99 @@
   cursor: text;
 }
 
-/* ---- high score table ------------------------------------------------ */
+/* ---- high score table ---------------------------------------------------- */
 
+.dg-list {
+  position: relative;
+  width: calc(495.9 * var(--u));
+}
+/* nine rows fit; the rest scrolls under the design's slim scrollbar */
 .dg-table {
   list-style: none;
-  margin: 0.4em auto 0;
+  margin: 0;
   padding: 0;
-  width: 100%;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-weight: 800;
-  font-size: 1.05em;
+  height: calc(226.8 * var(--u));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  outline-offset: calc(6 * var(--u));
 }
-.dg-row {
-  display: grid;
-  grid-template-columns: 3.4em 1fr 7.2em;
+.dg-table::-webkit-scrollbar {
+  display: none;
+}
+.dg-tr {
+  box-sizing: border-box;
+  display: flex;
   align-items: center;
-  padding: 0.28em 0.8em;
+  gap: calc(11 * var(--u));
+  height: calc(18 * var(--u));
+  margin-bottom: calc(8.1 * var(--u));
+  font-family: var(--dg-body);
+  font-weight: 700;
+  font-size: calc(16.2 * var(--u));
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   text-align: left;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.85);
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+  color: var(--dg-stone);
+  border-bottom: 1px dotted rgba(217, 217, 217, 0.9);
 }
-.dg-row__pts {
-  text-align: right;
+.dg-tr__rank {
+  flex: none;
+  width: calc(18 * var(--u));
+  font-family: var(--dg-display);
+  font-weight: 400;
+  color: #000;
 }
-.dg-row--1 {
-  color: var(--cnp-acid, #e2ff0d);
+.dg-tr__name {
+  flex: 1;
+  white-space: pre;
 }
-.dg-row--2 {
-  color: var(--cnp-sky, #2892fb);
+.dg-tr__pts {
+  font-variant-numeric: tabular-nums;
 }
-.dg-row--3 {
-  color: var(--cnp-magenta, #d142a4);
-}
-.dg-row.is-empty {
-  color: rgba(255, 255, 255, 0.28);
-}
-.dg-row.is-me {
-  background: rgba(226, 255, 13, 0.16);
-  outline: 0.1em solid var(--cnp-acid, #e2ff0d);
+.dg-tr.is-me {
+  color: var(--dg-lime);
+  background: rgba(0, 0, 0, 0.22);
   animation: dg-blink 0.8s steps(1) infinite;
 }
+.dg-tr.is-me .dg-tr__rank {
+  color: var(--dg-lime);
+}
+.dg-scrollbar {
+  position: absolute;
+  left: calc(100% + 11 * var(--u));
+  top: calc(5 * var(--u));
+  width: calc(6 * var(--u));
+  height: calc(221 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: var(--dg-pink-dark);
+}
+.dg-scrollbar i {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: #fff;
+}
 
-/* ---- rotate hint (portrait phones) ----------------------------------- */
+/* ---- rotate hint (portrait phones) --------------------------------------- */
+
+.dg-link {
+  padding: 0.5em 0.8em;
+  font-size: 0.95em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.7) !important;
+  background: none;
+  border: none;
+  border-bottom: 0.12em solid transparent;
+}
+.dg-link:hover {
+  color: var(--dg-lime, #e5ff21) !important;
+  border-bottom-color: currentColor;
+}
 
 .dg-rotate {
   position: absolute;
@@ -404,9 +616,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.8em;
-  background: #05020f;
+  background: #000;
   font-family: var(--font-display, "Arial Black", sans-serif);
-  color: var(--cnp-acid, #e2ff0d);
+  color: var(--dg-lime, #e5ff21);
   font-size: 20px;
   text-align: center;
 }
@@ -422,19 +634,16 @@
   animation: dg-rotate 2.4s ease-in-out infinite;
 }
 
-/* ---- animation ------------------------------------------------------- */
+/* ---- animation ----------------------------------------------------------- */
 
-.dg-blink {
-  animation: dg-blink 0.8s steps(1) infinite;
-}
 @keyframes dg-blink {
   50% {
-    opacity: 0.35;
+    opacity: 0.45;
   }
 }
 @keyframes dg-caret {
   50% {
-    background: rgba(226, 255, 13, 0.34);
+    background: #4a566b;
   }
 }
 @keyframes dg-fade {
@@ -445,7 +654,7 @@
 @keyframes dg-pop {
   from {
     opacity: 0;
-    transform: scale(0.9) translateY(0.8em);
+    transform: scale(0.94) translateY(calc(10 * var(--u)));
   }
 }
 @keyframes dg-rotate {
@@ -462,9 +671,8 @@
 @media (prefers-reduced-motion: reduce) {
   .dg-overlay,
   .dg-panel,
-  .dg-blink,
   .dg-slot.is-caret,
-  .dg-row.is-me,
+  .dg-tr.is-me,
   .dg-rotate__icon {
     animation: none;
   }

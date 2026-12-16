@@ -29,6 +29,7 @@ import {
   stageAt,
   totalScore,
 } from "./config.js";
+import { loadArt } from "./art.js";
 import { World } from "./generator.js";
 import { Renderer } from "./render.js";
 import { randomSeed } from "./rng.js";
@@ -59,7 +60,7 @@ export class GameEngine {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false });
-    this.renderer = new Renderer(this.ctx);
+    this.renderer = new Renderer(this.ctx, loadArt());
     this.onState = opts.onState || (() => {});
     this.onGameOver = opts.onGameOver || (() => {});
     this.touch = !!opts.touch;
@@ -82,6 +83,9 @@ export class GameEngine {
     this._resetRunState();
 
     this.destroyed = false;
+    this.dim = 0; // 0..1, eased towards dimTarget
+    this.dimTarget = 0;
+    this.hudOn = true;
     this.last = performance.now();
     this._frame = this._frame.bind(this);
     this._onVisibility = () => {
@@ -92,7 +96,8 @@ export class GameEngine {
     window.addEventListener("blur", this._onBlur);
     if (document.fonts && document.fonts.load) {
       // make sure the display font is ready for canvas text
-      document.fonts.load('700 20px "Horizon"').catch(() => {});
+      document.fonts.load('400 20px "Horizon"').catch(() => {});
+      document.fonts.load('600 32px "Montserrat"').catch(() => {});
     }
     this.raf = requestAnimationFrame(this._frame);
   }
@@ -108,6 +113,19 @@ export class GameEngine {
 
   setBest(score) {
     this.best = Math.max(0, score | 0);
+  }
+
+  /**
+   * Dim the scene (a menu / panel is open over it). Done here, not with a DOM
+   * layer, so the HUD stays bright on top of the dimmed world like in the design.
+   */
+  setDim(on) {
+    this.dimTarget = on ? 1 : 0;
+  }
+
+  /** Show or hide the score / stage / best readout (the high score table has none). */
+  setHud(on) {
+    this.hudOn = !!on;
   }
 
   /** Lifetime coin total *before* the current run. */
@@ -267,6 +285,8 @@ export class GameEngine {
   _update(dt) {
     this.time += dt;
     this.renderer.update(dt);
+    const dd = this.dimTarget - this.dim;
+    this.dim = Math.abs(dd) < 0.01 ? this.dimTarget : this.dim + dd * (1 - Math.exp(-14 * dt));
     if (this.state === "playing") {
       // on-screen messages only run down while the game is actually running
       if (this.banner && (this.banner.t -= dt) <= 0) this.banner = null;
@@ -592,6 +612,8 @@ export class GameEngine {
     f.hint = showText ? this.hint : null;
     f.countdown = this.state === "countdown" ? this.countdown : 0;
     f.best = this.best;
+    f.dim = this.dim;
+    f.hud = this.hudOn;
     f.mx = this.mx;
     f.fy = this.fy;
     f.floaters = this.floaters;

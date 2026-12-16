@@ -1,10 +1,17 @@
 // Component created by Dominik Koch
 // https://x.com/dominikkoch
 
-import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { motion, useMotionValue, useTransform, animate } from "motion/react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
+import { motion, useMotionValue, useTransform } from "motion/react";
 import "./OrbitImages.css";
 import { useViewport } from "../context/ViewportContext";
+
+// The orbit is advanced by hand, not by a looping tween, so it can brake and pick up again
+// smoothly while the pointer rests on an item. Both are time constants of an exponential ease:
+// about 95% of the change is done after three times the value.
+const BRAKE_TAU = 0.35;   // seconds: how fast it slows once the pointer lands on an item
+const RESUME_TAU = 0.6;   // seconds: how gently it speeds back up once the pointer leaves
+
 function generateEllipsePath(cx, cy, rx, ry) {
   return `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy}`;
 }
@@ -137,6 +144,7 @@ function HoverImage({ imgA, imgB, alt, text, onHover, onLeave }) {
       {(isMobile ) && (
         <div style={{position: "absolute",
               marginTop: "120px",
+              zIndex: "1000",
               display: "flex",
               justifyContent: "center",
               alignItems: "center",
@@ -182,17 +190,28 @@ function OrbitItem({
   rotation,
   progress,
   fill,
+  onHold,
 }) {
   const itemOffset = fill ? (index / totalItems) * 100 : 0;
-  
+
   const offsetDistance = useTransform(progress, (p) => {
     const offset = (((p + itemOffset) % 100) + 100) % 100;
     return `${offset}%`;
   });
 
+  // an item that disappears while the pointer is on it must not leave the orbit stopped
+  useEffect(() => () => onHold(index, false), [index, onHold]);
+
+  // touch has no hover: a tap would otherwise leave the orbit stopped until the next tap
+  const hold = (on) => (e) => {
+    if (e.pointerType !== "touch") onHold(index, on);
+  };
+
   return (
     <motion.div
       className="orbit-item"
+      onPointerEnter={hold(true)}
+      onPointerLeave={hold(false)}
       style={{
         width: itemSize,
         height: itemSize,
@@ -238,7 +257,6 @@ export default function OrbitImages({
   showPath = false,
   pathColor = "rgba(0,0,0,0.1)",
   pathWidth = 2,
-  easing = "linear",
   paused = false,
   centerContent,
   responsive = false,
@@ -333,17 +351,39 @@ export default function OrbitImages({
   }, [responsive, baseWidth]);
 
   const progress = useMotionValue(0);
+  const holdRef = useRef(new Set());   // items the pointer is on right now
+  const speedRef = useRef(1);          // 1 = full speed, 0 = stopped
+
+  const handleHold = useCallback((index, on) => {
+    if (on) holdRef.current.add(index);
+    else holdRef.current.delete(index);
+  }, []);
 
   useEffect(() => {
     if (paused) return;
-    const controls = animate(progress, direction === "reverse" ? -100 : 100, {
-      duration,
-      ease: easing,
-      repeat: Infinity,
-      repeatType: "loop",
-    });
-    return () => controls.stop();
-  }, [progress, duration, easing, direction, paused]);
+    const sign = direction === "reverse" ? -1 : 1;
+    let raf;
+    let last = null;
+    const tick = (now) => {
+      // a long gap (hidden tab) must not make the orbit jump
+      const dt = last === null ? 0 : Math.min((now - last) / 1000, 0.1);
+      last = now;
+
+      const target = holdRef.current.size > 0 ? 0 : 1;
+      const tau = target === 0 ? BRAKE_TAU : RESUME_TAU;
+      let speed = speedRef.current + (target - speedRef.current) * (1 - Math.exp(-dt / tau));
+      if (Math.abs(target - speed) < 0.001) speed = target;
+      speedRef.current = speed;
+
+      if (speed > 0 && dt > 0) {
+        const next = progress.get() + (sign * speed * dt * 100) / duration;
+        progress.set(((next % 100) + 100) % 100);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [progress, duration, direction, paused]);
 
   const containerWidth = responsive
     ? "100%"
@@ -406,7 +446,7 @@ export default function OrbitImages({
           height: responsive ? baseWidth : "100%",
           transform:
             responsive && scale !== null
-              ? `translate(-50%, -50%) scale(${scale})`
+              ? `translate(-50%, -49%) scale(${scale})`
               : undefined,
           visibility: responsive && scale === null ? "hidden" : undefined,
         }}
@@ -442,6 +482,7 @@ export default function OrbitImages({
               rotation={rotation}
               progress={progress}
               fill={fill}
+              onHold={handleHold}
             />
           ))}
         </div>

@@ -15,9 +15,13 @@ import {
   VIEW_H,
   VIEW_W,
 } from "./config.js";
+import { CAP_H, GROUND_H, isLoaded } from "./art.js";
 
 const FONT = '"Horizon", "Arial Black", Impact, sans-serif';
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const NUM = '"Montserrat", system-ui, sans-serif'; // HUD numbers (Figma: Montserrat SemiBold)
+const HUD_GREY = "#aca8b4";
+const HUD_WHITE = "#fffefe";
+const HUD_LIME = "#e5ff21";
 const ACID = [226, 255, 13];
 const INK = [10, 6, 24];
 
@@ -76,12 +80,29 @@ const hash = (n) => {
 };
 const pad6 = (n) => String(Math.max(0, Math.floor(n))).padStart(6, "0");
 
+/** A rounded-rectangle path (roundRect is not everywhere yet). */
+function roundedRect(ctx, x, y, w, h, r) {
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
 export class Renderer {
-  constructor(ctx) {
+  /** `art` is the (lazily loaded) world art from art.js; without it the plain shapes are drawn. */
+  constructor(ctx, art = null) {
+    this.art = art;
     this.ctx = ctx;
     this.pal = clonePal(PALETTES[0]);
     this.target = PALETTES[0];
     this.scratch = [];
+  }
+
+  /** The art, once its core images have loaded; until then (or without it) the plain shapes are drawn. */
+  artOn() {
+    return this.art && this.art.ready ? this.art : null;
   }
 
   setStage(stage) {
@@ -131,14 +152,93 @@ export class Renderer {
       ctx.fillStyle = `rgba(255,255,255,${clamp(f.flash, 0, 1) * 0.55})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
-    this.drawVignette();
-    if (!f.attract) this.drawHud(f);
+    this.drawVignette(this.artOn() ? 0.22 : 0.45);
+    if (f.dim > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${0.55 * f.dim})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    if (!f.attract && f.hud !== false) this.drawHud(f);
     this.drawOverlays(f);
   }
 
   // ---- background -----------------------------------------------------------
 
   drawBackground(f) {
+    const { ctx } = this;
+    const A = this.artOn();
+    if (A) this.drawSky(f, A);
+    else this.drawPlainSky(f);
+
+    // speed streaks
+    const sp = clamp(((f.speed || 9) - 9) / 7, 0, 1);
+    if (sp > 0.02) {
+      ctx.fillStyle = `rgba(255,255,255,${0.06 + sp * 0.1})`;
+      const off = f.camX * UNIT * 1.6;
+      for (let i = 0; i < 9; i++) {
+        const y = 40 + hash(i * 3.1) * (FLOOR_Y - 80);
+        const len = 60 + hash(i * 7.7) * 160 * (0.4 + sp);
+        const x = ((hash(i * 1.9) * (VIEW_W + 400) - off * (0.8 + hash(i) * 0.6)) % (VIEW_W + 400));
+        const px = x < -len ? x + VIEW_W + 400 : x;
+        ctx.fillRect(px, y, len, 2);
+      }
+    }
+  }
+
+  /** Painted sky + hills, drifting slowly; every other copy is mirrored so the join never shows. */
+  drawSky(f, A) {
+    const { ctx, pal } = this;
+    const off = f.camX * UNIT * 0.05;
+    const k = Math.floor(off / VIEW_W);
+    const ox = off - k * VIEW_W;
+    for (let i = 0; i < 2; i++) {
+      const x = i * VIEW_W - ox;
+      if ((k + i) & 1) {
+        ctx.save();
+        ctx.translate(x + VIEW_W, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(A.bg, 0, 0, VIEW_W, VIEW_H);
+        ctx.restore();
+      } else {
+        ctx.drawImage(A.bg, x, 0, VIEW_W + 1, VIEW_H);
+      }
+    }
+
+    // later stages colour the sky with their palette (the first stage is the art as painted)
+    const base = PALETTES[0].glow;
+    const away = Math.abs(pal.glow[0] - base[0]) + Math.abs(pal.glow[1] - base[1]) + Math.abs(pal.glow[2] - base[2]);
+    const tint = clamp(away / 260, 0, 1) * 0.55;
+    if (tint > 0.01) {
+      ctx.globalCompositeOperation = "color";
+      ctx.fillStyle = col(pal.glow, tint);
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    this.drawIslands(f, A);
+  }
+
+  /** Floating islands far behind the road (decoration only: they are never solid). */
+  drawIslands(f, A) {
+    const { ctx } = this;
+    const spacing = 760;
+    const off = f.camX * UNIT * 0.2;
+    const first = Math.floor(off / spacing) - 1;
+    ctx.globalAlpha = 0.5; // hazy and far away: they must never look like something to land on
+    for (let i = first; i <= first + Math.ceil(VIEW_W / spacing) + 2; i++) {
+      if (hash(i * 3.7 + 1) < 0.3) continue;
+      const img = A.islands[Math.floor(hash(i * 5.1 + 2) * A.islands.length) % A.islands.length];
+      if (!isLoaded(img)) continue;
+      const w = 130 + hash(i * 2.3 + 3) * 110;
+      const h = (w * img.naturalHeight) / img.naturalWidth;
+      const x = i * spacing + hash(i * 9.7 + 4) * (spacing - w) - off;
+      if (x > VIEW_W || x + w < 0) continue;
+      const y = 70 + hash(i * 1.9 + 5) * 170 + Math.sin(f.time * 0.7 + i * 2) * 6;
+      ctx.drawImage(img, x, y, w, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawPlainSky(f) {
     const { ctx, pal } = this;
     const g = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
     g.addColorStop(0, col(pal.bgTop));
@@ -157,20 +257,6 @@ export class Renderer {
     // two parallax skylines
     this.layer(f.camX, 0.12, 110, 90, 320, col(pal.glow, 0.13), 11);
     this.layer(f.camX, 0.3, 70, 40, 200, col(pal.glow, 0.2), 53);
-
-    // speed streaks
-    const sp = clamp(((f.speed || 9) - 9) / 7, 0, 1);
-    if (sp > 0.02) {
-      ctx.fillStyle = `rgba(255,255,255,${0.06 + sp * 0.1})`;
-      const off = f.camX * UNIT * 1.6;
-      for (let i = 0; i < 9; i++) {
-        const y = 40 + hash(i * 3.1) * (FLOOR_Y - 80);
-        const len = 60 + hash(i * 7.7) * 160 * (0.4 + sp);
-        const x = ((hash(i * 1.9) * (VIEW_W + 400) - off * (0.8 + hash(i) * 0.6)) % (VIEW_W + 400));
-        const px = x < -len ? x + VIEW_W + 400 : x;
-        ctx.fillRect(px, y, len, 2);
-      }
-    }
   }
 
   layer(camX, speed, w, minH, maxH, color, seed) {
@@ -185,14 +271,14 @@ export class Renderer {
     }
   }
 
-  drawVignette() {
+  drawVignette(strength = 0.45) {
     const { ctx } = this;
     const g = ctx.createRadialGradient(
       VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45,
       VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.62,
     );
     g.addColorStop(0, "rgba(0,0,0,0)");
-    g.addColorStop(1, "rgba(0,0,0,0.45)");
+    g.addColorStop(1, `rgba(0,0,0,${strength})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
@@ -321,6 +407,11 @@ export class Renderer {
     const px0 = clamp((xa - camX) * UNIT, -20, VIEW_W + 20);
     const px1 = clamp((xb - camX) * UNIT, -20, VIEW_W + 20);
     if (px1 <= px0) return;
+    const A = this.artOn();
+    if (A) {
+      this.groundArt(A, px0, px1, camX, edgeL, edgeR);
+      return;
+    }
     ctx.fillStyle = col(pal.block);
     ctx.fillRect(px0, FLOOR_Y, px1 - px0, VIEW_H - FLOOR_Y + 4);
 
@@ -351,6 +442,48 @@ export class Renderer {
     if (edgeR) ctx.fillRect(px1 - 2, FLOOR_Y - 2, 4, VIEW_H);
   }
 
+  /**
+   * The ground slab: a left end where the floor starts after a pit, a middle
+   * that tiles (scrolling with the world) and a right end before the next pit.
+   * Its walkable line is FLOOR_Y, about a third of the way down the slab.
+   */
+  groundArt(A, px0, px1, camX, edgeL, edgeR) {
+    const { ctx } = this;
+    const top = VIEW_H - GROUND_H;
+    const wOf = (img) => (img.naturalWidth * GROUND_H) / img.naturalHeight;
+    let lw = edgeL ? wOf(A.groundL) : 0;
+    let rw = edgeR ? wOf(A.groundR) : 0;
+    // a short stretch of road: squeeze the two ends so they still fit
+    const squeeze = Math.min(1, (px1 - px0) / (lw + rw || 1));
+    lw *= squeeze;
+    rw *= squeeze;
+    const a = px0 + lw * 0.5;
+    const b = px1 - rw * 0.5;
+
+    const tw = wOf(A.ground);
+    const shift = camX * UNIT;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(a, top - 24, b - a, VIEW_H - top + 28);
+    ctx.clip();
+    // every other tile is mirrored, so the ends of the tiles always meet like with like
+    for (let n = Math.floor((a + shift) / tw); n * tw - shift < b; n++) {
+      const x = n * tw - shift;
+      if (n & 1) {
+        ctx.save();
+        ctx.translate(x + tw + 1, top);
+        ctx.scale(-1, 1);
+        ctx.drawImage(A.ground, 0, 0, tw + 1, GROUND_H);
+        ctx.restore();
+      } else {
+        ctx.drawImage(A.ground, x, top, tw + 1, GROUND_H);
+      }
+    }
+    ctx.restore();
+    if (lw) ctx.drawImage(A.groundLF, px0, top, lw, GROUND_H);
+    if (rw) ctx.drawImage(A.groundRF, px1 - rw, top, rw, GROUND_H);
+  }
+
   drawCeiling(f, limitX = Infinity) {
     const { ctx, pal } = this;
     const cy = FLOOR_Y - f.sim.ceil * UNIT;
@@ -360,6 +493,31 @@ export class Renderer {
       ctx.beginPath();
       ctx.rect(-200, 0, (limitX - f.camX) * UNIT + 200, VIEW_H);
       ctx.clip();
+    }
+    const A = this.artOn();
+    if (A) {
+      // the same slab upside down, meadow facing the player; plain pink above it
+      const [pr, pg, pb] = A.capPink;
+      ctx.fillStyle = col([pr * 0.8, pg * 0.8, pb * 0.8]);
+      ctx.fillRect(0, 0, VIEW_W, cy);
+      const tw = (A.ground.naturalWidth * GROUND_H) / A.ground.naturalHeight;
+      const shift = f.camX * UNIT;
+      ctx.translate(0, cy);
+      ctx.scale(1, -1);
+      for (let n = Math.floor(shift / tw); n * tw - shift < VIEW_W; n++) {
+        const x = n * tw - shift;
+        if (n & 1) {
+          ctx.save();
+          ctx.translate(x + tw + 1, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(A.ground, 0, 0, tw + 1, GROUND_H);
+          ctx.restore();
+        } else {
+          ctx.drawImage(A.ground, x, 0, tw + 1, GROUND_H);
+        }
+      }
+      ctx.restore();
+      return;
     }
     ctx.fillStyle = col(pal.block);
     ctx.fillRect(0, 0, VIEW_W, cy);
@@ -401,6 +559,13 @@ export class Renderer {
       ctx.clip();
     }
 
+    const A = this.artOn();
+    if (A) {
+      this.blockArt(A, o, x, top, w, h);
+      if (p < 1) ctx.restore();
+      return;
+    }
+
     ctx.fillStyle = col(pal.block);
     ctx.fillRect(x, top, w, h);
 
@@ -430,6 +595,67 @@ export class Renderer {
     if (p < 1) ctx.restore();
   }
 
+  /**
+   * A block as a chunk of the meadow world: a pink body under a cap of grass
+   * (on the underside for blocks that hang from the ceiling). The top edge is
+   * kept flat on purpose, it is the surface the player lands on.
+   */
+  blockArt(A, o, x, top, w, h) {
+    const { ctx } = this;
+    const hang = o.y + o.h >= CEIL_Y - 0.01;
+    const R = Math.min(16, w / 2, h / 2);
+    const [pr, pg, pb] = A.capPink;
+    const dark = col([pr * 0.62, pg * 0.62, pb * 0.72]);
+
+    ctx.save();
+    ctx.beginPath();
+    roundedRect(ctx, x, top, w, h, R);
+    ctx.clip();
+    const g = ctx.createLinearGradient(0, top, 0, top + h);
+    g.addColorStop(0, hang ? dark : col(A.capPink));
+    g.addColorStop(1, hang ? col(A.capPink) : dark);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, top, w, h);
+
+    // shaded sides and a lighter middle: a rounded chunk of rock, not a flat panel
+    const e = Math.min(0.5, 16 / w);
+    const sh = ctx.createLinearGradient(x, 0, x + w, 0);
+    sh.addColorStop(0, "rgba(40,0,40,0.4)");
+    sh.addColorStop(e, "rgba(40,0,40,0)");
+    sh.addColorStop(0.5, "rgba(255,170,210,0.12)");
+    sh.addColorStop(1 - e, "rgba(40,0,40,0)");
+    sh.addColorStop(1, "rgba(40,0,40,0.4)");
+    ctx.fillStyle = sh;
+    ctx.fillRect(x, top, w, h);
+
+    // grass cap, tiled across (every other tile mirrored, so there is no visible join)
+    const capH = Math.min(h, CAP_H);
+    const cy = hang ? top + h - capH : top;
+    const tw = (A.cap.naturalWidth * CAP_H) / A.cap.naturalHeight;
+    const first = Math.floor(hash(o.x * 3.1 + o.y) * 6);
+    const iw = A.cap.naturalWidth;
+    const ih = (A.cap.naturalHeight * capH) / CAP_H;
+    for (let i = 0; i * tw < w; i++) {
+      const flipX = (first + i) & 1;
+      const tx = x + i * tw;
+      ctx.save();
+      ctx.translate(flipX ? tx + tw + 1 : tx, hang ? cy + capH : cy);
+      ctx.scale(flipX ? -1 : 1, hang ? -1 : 1);
+      ctx.drawImage(A.cap, 0, 0, iw, ih, 0, 0, tw + 1, capH);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // a soft rim, and a light edge on the landing surface
+    ctx.beginPath();
+    roundedRect(ctx, x + 1, top + 1, w - 2, h - 2, R);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(70,10,60,0.5)";
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
+    ctx.fillRect(x + R, hang ? top + h - 3 : top + 1, Math.max(0, w - 2 * R), 2);
+  }
+
   drawSpike(o, camX, p = 1) {
     const { ctx, pal } = this;
     const x = (o.x - camX) * UNIT;
@@ -443,6 +669,10 @@ export class Renderer {
       ctx.translate(0, base);
       ctx.scale(1, Math.max(0.02, easeOut(p)));
       ctx.translate(0, -base);
+    }
+    if (this.toy(o, x, base, up)) {
+      if (p < 1) ctx.restore();
+      return;
     }
     ctx.beginPath();
     ctx.moveTo(x + 3, base);
@@ -464,6 +694,46 @@ export class Renderer {
     ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.fill();
     if (p < 1) ctx.restore();
+  }
+
+  /**
+   * A hazard drawn as one of the toys (same cell and hitbox as the old spike):
+   * about a unit tall, standing on a small pink glow that marks where it hurts.
+   * Returns false while the art is not there, so the plain spike is drawn.
+   */
+  toy(o, x, base, up) {
+    const A = this.artOn();
+    if (!A) return false;
+    const slot = A.props[Math.floor(hash(Math.round(o.x * 4) * 1.37 + o.y * 7.1) * A.props.length) % A.props.length];
+    const spr = slot.sprite;
+    if (!spr) return false;
+    const { ctx } = this;
+    const { canvas, pad } = spr;
+    const iw = canvas.width - pad * 2;
+    const ih = canvas.height - pad * 2;
+    let h = UNIT;
+    let w = (h * iw) / ih;
+    if (w > UNIT + 12) {
+      w = UNIT + 12;
+      h = (w * ih) / iw;
+    }
+    const k = w / iw;
+    const cx = x + UNIT / 2;
+
+    ctx.save();
+    ctx.translate(cx, base);
+    if (!up) ctx.scale(1, -1);
+    // glow on the ground it stands on
+    const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, UNIT * 0.55);
+    rg.addColorStop(0, "rgba(255,70,150,0.85)");
+    rg.addColorStop(1, "rgba(255,70,150,0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, UNIT * 0.55, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(canvas, -w / 2 - pad * k, -h - pad * k, canvas.width * k, canvas.height * k);
+    ctx.restore();
+    return true;
   }
 
   drawPad(o, f, p = 1) {
@@ -512,7 +782,18 @@ export class Renderer {
       ctx.globalAlpha = p;
       ctx.scale(easeOut(p), easeOut(p));
     }
-    this.coinShape(COIN_R * UNIT * 1.15, Math.max(0.2, Math.abs(Math.cos(f.time * 4 + o.x * 0.7))));
+    const spin = Math.max(0.2, Math.abs(Math.cos(f.time * 4 + o.x * 0.7)));
+    const A = this.artOn();
+    if (A && isLoaded(A.coin)) {
+      // the CD: a little bigger than the hitbox so it reads from afar
+      const r = COIN_R * UNIT * 1.45;
+      const rw = (r * A.coin.naturalWidth) / A.coin.naturalHeight;
+      ctx.shadowColor = "rgba(170,230,255,0.95)";
+      ctx.shadowBlur = 14;
+      ctx.drawImage(A.coin, -rw * spin, -r, 2 * rw * spin, 2 * r);
+    } else {
+      this.coinShape(COIN_R * UNIT * 1.15, spin);
+    }
     ctx.restore();
   }
 
@@ -782,51 +1063,81 @@ export class Renderer {
 
   // ---- HUD + overlays -------------------------------------------------------
 
+  /**
+   * Score / stage / best, laid out like the Figma "UI Game" frame (1280 px wide;
+   * the pause button that sits left of the score is a DOM button, see DinoGame.jsx).
+   */
   drawHud(f) {
     const { ctx } = this;
+    const A = this.artOn();
+    const left = 118; // 53 (frame margin) + 49 (pause button) + 16 (gap)
+    const right = VIEW_W - 53;
+    ctx.save();
+    if (A) {
+      // the painted sky is bright: a soft dark band behind the HUD keeps the Figma colours readable
+      const g = ctx.createLinearGradient(0, 0, 0, 175);
+      g.addColorStop(0, "rgba(14,4,44,0.6)");
+      g.addColorStop(0.55, "rgba(14,4,44,0.26)");
+      g.addColorStop(1, "rgba(14,4,44,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, VIEW_W, 175);
+      ctx.shadowColor = "rgba(10,0,40,0.55)";
+      ctx.shadowBlur = 5;
+    }
     ctx.textBaseline = "top";
+
+    // Score
     ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(255,255,255,0.65)";
-    ctx.font = `700 15px ${FONT}`;
-    ctx.fillText("SCORE", 36, 26);
-    ctx.fillStyle = "#fff";
-    ctx.font = `700 40px ${MONO}`;
-    ctx.fillText(pad6(f.score), 34, 46);
+    ctx.fillStyle = HUD_GREY;
+    ctx.font = `400 14px ${FONT}`;
+    ctx.fillText("Score", left + 2, 38);
+    ctx.fillStyle = HUD_WHITE;
+    ctx.font = `600 32px ${NUM}`;
+    ctx.fillText(pad6(f.score), left, 52);
 
     // coins collected this run (+10 points each) and the lifetime total
-    ctx.save();
-    ctx.translate(48, 112);
-    this.coinShape(12, 1);
-    ctx.restore();
+    const cy = 104;
+    if (A && isLoaded(A.coin)) {
+      const ch = 20;
+      ctx.drawImage(A.coin, left, cy - ch / 2, (ch * A.coin.naturalWidth) / A.coin.naturalHeight, ch);
+    } else {
+      ctx.save();
+      ctx.translate(left + 9, cy);
+      this.coinShape(9, 1);
+      ctx.restore();
+    }
     ctx.textBaseline = "middle";
     ctx.fillStyle = col(COIN);
-    ctx.font = `700 26px ${MONO}`;
-    ctx.fillText(`×${f.coins || 0}`, 68, 113);
+    ctx.font = `600 20px ${NUM}`;
+    const coins = `×${f.coins || 0}`;
+    ctx.fillText(coins, left + 26, cy + 1);
+    const cw = ctx.measureText(coins).width;
+    ctx.fillStyle = HUD_GREY;
+    ctx.font = `400 14px ${FONT}`;
+    ctx.fillText(`Total ${(f.totalCoins || 0).toLocaleString("en-US")}`, left + 26 + cw + 14, cy + 1);
     ctx.textBaseline = "top";
-    ctx.fillStyle = "rgba(255,255,255,0.6)";
-    ctx.font = `700 13px ${FONT}`;
-    ctx.fillText(`TOTAL ${(f.totalCoins || 0).toLocaleString("en-US")}`, 36, 134);
 
+    // Best
     ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(255,255,255,0.65)";
-    ctx.font = `700 15px ${FONT}`;
-    ctx.fillText("BEST", VIEW_W - 130, 26);
-    ctx.fillStyle = col(ACID);
-    ctx.font = `700 28px ${MONO}`;
-    ctx.fillText(pad6(Math.max(f.best, f.score)), VIEW_W - 130, 48);
+    ctx.fillStyle = HUD_GREY;
+    ctx.font = `400 14px ${FONT}`;
+    ctx.fillText("Best", right - 4, 38);
+    ctx.fillStyle = HUD_LIME;
+    ctx.font = `600 32px ${NUM}`;
+    ctx.fillText(pad6(Math.max(f.best, f.score)), right, 52);
 
     // stage label + progress to the next stage
-    const stage = f.stage;
     const frac = clamp((f.dist % STAGE_LEN) / STAGE_LEN, 0, 1);
+    const bw = 183;
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(255,255,255,0.8)";
-    ctx.font = `700 15px ${FONT}`;
-    ctx.fillText(`STAGE ${stage + 1}`, VIEW_W / 2, 26);
-    const bw = 220;
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(VIEW_W / 2 - bw / 2, 52, bw, 6);
-    ctx.fillStyle = col(ACID);
-    ctx.fillRect(VIEW_W / 2 - bw / 2, 52, bw * frac, 6);
+    ctx.fillStyle = HUD_GREY;
+    ctx.font = `400 14px ${FONT}`;
+    ctx.fillText(`Stage ${f.stage + 1}`, VIEW_W / 2, 38);
+    ctx.fillStyle = "rgba(217,217,217,0.3)";
+    ctx.fillRect(VIEW_W / 2 - bw / 2, 65, bw, 4);
+    ctx.fillStyle = HUD_LIME;
+    ctx.fillRect(VIEW_W / 2 - bw / 2, 65, bw * frac, 4);
+    ctx.restore();
   }
 
   drawOverlays(f) {
@@ -851,12 +1162,12 @@ export class Renderer {
 
     if (f.hint && f.hint.t > 0) {
       const a = clamp(f.hint.t / 0.5, 0, 1);
-      ctx.font = `700 26px ${FONT}`;
+      ctx.font = `400 30px ${FONT}`;
       ctx.lineWidth = 6;
-      ctx.strokeStyle = `rgba(10,6,24,${a})`;
-      ctx.strokeText(f.hint.text, VIEW_W / 2, 330);
+      ctx.strokeStyle = `rgba(0,0,0,${a * 0.6})`;
+      ctx.strokeText(f.hint.text, VIEW_W / 2, VIEW_H / 2);
       ctx.fillStyle = `rgba(255,255,255,${a})`;
-      ctx.fillText(f.hint.text, VIEW_W / 2, 330);
+      ctx.fillText(f.hint.text, VIEW_W / 2, VIEW_H / 2);
     }
 
     if (f.countdown > 0) {

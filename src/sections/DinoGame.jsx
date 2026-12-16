@@ -8,6 +8,7 @@ import stats from "../game/stats";
 import {
   ContinueScreen,
   GameOverScreen,
+  IconButton,
   NameEntry,
   PauseScreen,
   ScoresScreen,
@@ -19,6 +20,10 @@ const JUMP_KEYS = new Set(["Space", "ArrowUp", "KeyW"]);
 const isTypingTarget = (t) =>
   t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
 const isButtonTarget = (t) => t && (t.tagName === "BUTTON" || t.tagName === "A");
+/** Phases where the canvas HUD (score, stage, best) is on screen, so the pause button sits next to it. */
+const HUD_PHASES = new Set(["playing", "paused", "dying", "continue", "gameover", "entry"]);
+/** Phases with a panel over the game: the scene is dimmed behind it. */
+const PANEL_PHASES = new Set(["menu", "paused", "continue", "gameover", "entry", "scores"]);
 
 /**
  * Endless runner (Geometry Dash style) rendered on a canvas.
@@ -112,7 +117,8 @@ export default function DinoGame() {
       const r = stage.getBoundingClientRect();
       if (!r.width) return;
       engine.resize(r.width, r.height, window.devicePixelRatio || 1);
-      // every UI size is in `em`, so one font-size scales the whole overlay
+      // the overlay is sized in --u (one Figma px at the 1280 px design width)
+      stage.style.setProperty("--u", `${r.width / 1280}px`);
       stage.style.fontSize = `${Math.max(9, r.width / 80)}px`;
     };
     fit();
@@ -137,6 +143,11 @@ export default function DinoGame() {
       engineRef.current = null;
     };
   }, [touch]);
+
+  useEffect(() => {
+    engineRef.current?.setDim(PANEL_PHASES.has(phase));
+    engineRef.current?.setHud(phase !== "scores");
+  }, [phase]);
 
   // ---- portrait phones: suggest rotating -----------------------------------
   useEffect(() => {
@@ -190,6 +201,19 @@ export default function DinoGame() {
   );
 
   const skipEntry = useCallback(() => setPhase("gameover"), []);
+
+  // "retry" on the name panel: a name that was typed is saved first, then straight into a new run
+  const retryEntry = useCallback(
+    async (name) => {
+      if (name) {
+        const { entries: top } = await leaderboard.submit(name, result.score);
+        setEntries(top);
+        engineRef.current?.setBest(top[0]?.score ?? 0);
+      }
+      play();
+    },
+    [result, play],
+  );
 
   // ---- "continue?": spend coins to come back where you crashed ---------------
   const endRun = useCallback(async () => {
@@ -317,24 +341,22 @@ export default function DinoGame() {
         />
         <div className="dg-crt" aria-hidden="true" />
 
-        {phase === "playing" && (
-          <button
-            type="button"
+        {HUD_PHASES.has(phase) && (
+          <IconButton
+            icon="pause"
             className="dg-pause"
-            data-ui
-            aria-label="Pause"
-            onClick={() => engineRef.current?.pause()}
-          >
-            <span />
-            <span />
-          </button>
+            label={phase === "paused" ? "Resume" : "Pause"}
+            disabled={phase !== "playing" && phase !== "paused"}
+            onClick={() =>
+              phase === "paused" ? engineRef.current?.resume() : engineRef.current?.pause()
+            }
+          />
         )}
 
         {phase === "menu" && (
           <TitleScreen
-            best={best}
+            leader={entries[0]}
             totalCoins={totalCoins}
-            touch={touch}
             onPlay={play}
             onScores={() => openScores(false)}
             onExit={exit}
@@ -370,6 +392,7 @@ export default function DinoGame() {
             rank={prospectiveRank}
             onSubmit={submitName}
             onSkip={skipEntry}
+            onRetry={retryEntry}
           />
         )}
         {phase === "scores" && (

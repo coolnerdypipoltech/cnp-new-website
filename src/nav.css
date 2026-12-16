@@ -70,8 +70,8 @@
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #1E232C;
-  color: var(--cnp-ink);
+  background: #000;
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -86,7 +86,7 @@
 }
 
 .fnav__trigger--open {
-  background: var(--cnp-ink);
+  background: #000;
   color: #fff;
   transform: rotate(45deg);
 }
@@ -117,7 +117,9 @@
   100% { transform: scale(1.7); opacity: 0; }
 }
 
-/* Dropdown menu: opens below the button, right-aligned with it */
+/* Menu: black and white only.
+   Phones: a dropdown under the button, right-aligned with it.
+   Desktop (min-width 801px, see the end of this block): a row that unfolds sideways from the button. */
 .fnav__menu {
   position: absolute;
   top: calc(100% + 10px);
@@ -125,7 +127,7 @@
   display: flex;
   flex-direction: column;
   gap: calc(2px * var(--fnav-s, 1));
-  background: var(--cnp-ink);
+  background: #000;
   border-radius: calc(16px * var(--fnav-s, 1));
   padding: calc(12px * var(--fnav-s, 1)) calc(14px * var(--fnav-s, 1)) 0 calc(14px * var(--fnav-s, 1));
   min-width: calc(160px * var(--fnav-s, 1));
@@ -136,10 +138,11 @@
   overscroll-behavior: contain;
   box-shadow: 0 8px 32px rgba(0,0,0,0.22);
   opacity: 0;
+  visibility: hidden;            /* closed: out of the tab order too, once the fade has finished */
   pointer-events: none;
   transform: translateY(-8px) scale(0.96);
   transform-origin: top right;
-  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), visibility 0s linear 220ms;
   -webkit-border-radius: calc(16px * var(--fnav-s, 1));
   -moz-border-radius: calc(16px * var(--fnav-s, 1));
   -ms-border-radius: calc(16px * var(--fnav-s, 1));
@@ -148,8 +151,10 @@
 
 .fnav__menu--open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translateY(0) scale(1);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), visibility 0s;
 }
 
 .fnav__item {
@@ -163,7 +168,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  transition: background 150ms;
+  transition: background 150ms, color 150ms;
   opacity: 0;
   transform: translateY(6px);
 }
@@ -173,13 +178,104 @@
   transform: translateY(0);
   transition:
     background 150ms,
+    color 150ms,
     opacity 200ms calc(var(--i) * 40ms) ease,
     transform 200ms calc(var(--i) * 40ms) ease;
 }
 
-.fnav__item:hover {
-  background: var(--hover-bg, rgba(255,255,255,0.12));
-  color: var(--hover-color, #fff);
+/* hover: the colours swap, white on black becomes black on white */
+.fnav__item:hover,
+.fnav__item:focus-visible {
+  background: #fff;
+  color: #000;
+}
+
+/* the social buttons: white discs with a black icon, swapped on hover */
+.fnav .social-bar {
+  justify-content: center;
+  margin-top: calc(5px * var(--fnav-s, 1));
+  gap: calc(16px * var(--fnav-s, 1));
+}
+.fnav .social-btn {
+  background: #fff;
+  color: #000;
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+.fnav .social-btn:hover,
+.fnav .social-btn:focus-visible {
+  background: #000;
+  color: #fff;
+}
+
+.fnav__pad { height: calc(16px * var(--fnav-s, 1)); }
+
+/* ── Desktop: the menu unfolds sideways, as a row to the left of the button, along the top of the page ── */
+@media (min-width: 801px) {
+  .fnav__menu {
+    top: 0;
+    right: calc(100% + 10px * var(--fnav-s, 1));
+    height: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: calc(2px * var(--fnav-s, 1));
+    padding: 0 calc(8px * var(--fnav-s, 1));
+    min-width: 0;
+    max-height: none;
+    overflow: visible;
+    border-radius: 999px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.22);
+    /* it is always there; what changes is how much of it is uncovered. The clip box reaches 30px past
+       the bar on the other sides so the shadow is not cut off, and its left edge sweeps from the button
+       outward. Closed it is one line wide, so nothing shows. */
+    opacity: 1;
+    transform: none;
+    clip-path: inset(-30px 0 -30px 100%);
+    transition: clip-path 480ms var(--ease-out), visibility 0s linear 480ms;
+  }
+  .fnav__menu--open {
+    transform: none;
+    clip-path: inset(-30px -30px -30px -30px);
+    transition: clip-path 480ms var(--ease-out), visibility 0s;
+  }
+
+  .fnav__item {
+    width: auto;
+    flex: 0 0 auto;
+    text-align: center;
+    white-space: nowrap;
+    padding: calc(8px * var(--fnav-s, 1)) calc(clamp(7px, 1vw, 14px) * var(--fnav-s, 1));
+    border-radius: 999px;
+    font-size: calc(clamp(11px, 1.3vw, 14px) * var(--fnav-s, 1));
+    transform: translateX(calc(16px * var(--fnav-s, 1)));
+    /* closing: they go at once, while the bar folds back */
+    transition: background 150ms, color 150ms, opacity 140ms ease, transform 140ms ease;
+  }
+  .fnav__menu--open .fnav__item {
+    transform: translateX(0);
+    /* each one follows the sweep, nearest the button first (--r counts from it) */
+    transition:
+      background 150ms,
+      color 150ms,
+      opacity 260ms calc(90ms + var(--r) * 45ms) ease,
+      transform 360ms calc(90ms + var(--r) * 45ms) var(--ease-out);
+  }
+
+  .fnav .social-bar {
+    flex: 0 0 auto;
+    margin: 0 0 0 calc(4px * var(--fnav-s, 1));
+    padding-left: calc(12px * var(--fnav-s, 1));
+    border-left: 1px solid rgba(255,255,255,0.28);
+    gap: calc(10px * var(--fnav-s, 1));
+    align-items: center;
+  }
+  .fnav__pad { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fnav__menu,
+  .fnav__menu--open,
+  .fnav__item,
+  .fnav__menu--open .fnav__item { transition: none; }
 }
 
 /* ── Draggable icon (just an image; behaves like a marble, parks on the screen edges) ── */
@@ -198,9 +294,27 @@
 .cool-icon--moving { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .cool-icon { transition: none; }
-  .cool-icon img { transition: none; }
+  .cool-icon__body { transition: none; }
 }
 .cool-icon--held { cursor: grabbing; }
+
+/* the round background: white to begin with, repainted from nav.jsx every time it hits an edge */
+.cool-icon__body {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: #ffffff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  /* a little depth so it reads as a solid object; it lifts off the page while held */
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  transition: background-color 180ms ease-out, transform 220ms var(--ease-out), filter 220ms var(--ease-out);
+}
+.cool-icon--held .cool-icon__body {
+  transform: scale(1.12);
+  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.4));
+}
 
 .cool-icon img {
   display: block;
@@ -209,11 +323,4 @@
   overflow: visible;
   pointer-events: none;
   -webkit-user-drag: none;
-  /* a little depth so it reads as a solid object; it lifts off the page while held */
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
-  transition: transform 220ms var(--ease-out), filter 220ms var(--ease-out);
-}
-.cool-icon--held img {
-  transform: scale(1.12);
-  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.4));
 }

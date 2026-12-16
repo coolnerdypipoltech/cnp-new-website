@@ -194,9 +194,9 @@ function Drops() {
             </>
           )}
           <p className="drops__sub">
-                Ready-to-Wear 
+                <span className="drops__line">Ready-to-Wear 2027 Collection</span>
                 <br />
-                2027 Collection - Coming Soon
+                <span style={{fontWeight: 800}}>Coming Soon</span>
               </p>
           <div className="drops__objects">
             {items.slice(0).map((o, i) => {

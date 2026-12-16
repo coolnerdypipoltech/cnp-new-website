@@ -58,7 +58,7 @@ function SocialBtn({ s }) {
         className={`social-btn${hovered ? " social-btn--hover" : ""}`}
         href={data.link || s.href}
         target="_blank"
-        style={{ width: "calc(30px * var(--fnav-s))", height: "calc(30px * var(--fnav-s))", background: !hovered ? "#9747FF" : "#9747FF" }}
+        style={{ width: "calc(30px * var(--fnav-s))", height: "calc(30px * var(--fnav-s))" }}
         rel="noreferrer noopener"
         aria-label={data.label || s.label}
         onMouseEnter={() => setHovered(true)}
@@ -74,7 +74,7 @@ function SocialBtn({ s }) {
 
 function SocialBar() {
   return (
-    <div className="social-bar" style={{justifyContent: "center", marginTop: "calc(5px * var(--fnav-s))", gap: "calc(16px * var(--fnav-s))"}}>
+    <div className="social-bar">
       {CNP_SOCIAL.map((s) => (
         <SocialBtn key={s.id} s={s} />
       ))}
@@ -85,14 +85,12 @@ function SocialBar() {
 
 
 const NAV_SECTIONS = [
-  { label: 'Home',    id: 'top', color: "#E2FF0D" },
-  { label: 'About',  id: 'about', color: "#D1B742" },
-  { label: 'Collabs', id: 'proyectos', color: "#2892FB" },
-  { label: 'The Spark',  id: 'services', color: "#22B656" },
-  { label: 'Drops',     id: 'drops', color: "#F35544" },
-  { label: 'Contact',  id: 'contacto', color: "#D142A4" },
-  
-
+  { label: 'Home',    id: 'top' },
+  { label: 'About',  id: 'about' },
+  { label: 'Collabs', id: 'proyectos' },
+  { label: 'The Spark',  id: 'services' },
+  { label: 'Drops',     id: 'drops' },
+  { label: 'Contact',  id: 'contacto' },
 ];
 
 // ── Floating menu: fixed in the top-right corner ──────────────────
@@ -104,6 +102,7 @@ function FloatingMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const audioRef = useRef(null);
+  const hoverOpened = useRef(false);   // the pointer, not a click, opened the menu
 
   const scrollTo = (id) => {
     setOpen(false);
@@ -119,6 +118,10 @@ function FloatingMenu() {
     audioRef.current.currentTime = 0;
     audioRef.current.play().catch(() => {});
   };
+
+  useEffect(() => {
+    if (!open) hoverOpened.current = false;
+  }, [open]);
 
   // Close on outside click
   useEffect(() => {
@@ -138,7 +141,8 @@ function FloatingMenu() {
           <button
             key={s.id}
             className="fnav__item"
-            style={{  '--i': i, '--hover-bg': s.color, ...(s.id === 'top' ? { '--hover-color': '#000' } : {}) }}
+            // --i: top-to-bottom order (phones); --r: distance from the trigger, so the row unfolds from it (desktop)
+            style={{ '--i': i, '--r': NAV_SECTIONS.length - i }}
             onClick={() => {
               scrollTo(s.id);
               playClick();
@@ -148,17 +152,22 @@ function FloatingMenu() {
           </button>
         ))}
         <SocialBar />
-        <div style={{ height: "calc(16px * var(--fnav-s))" }}></div>
+        <div className="fnav__pad" />
       </div>
       <button
         className={`fnav__trigger${open ? ' fnav__trigger--open' : ''}`}
         onClick={() => {
-          setOpen((o) => !o);
+          // a click on a menu the hover has just opened keeps it open; the next click closes it
+          if (hoverOpened.current) hoverOpened.current = false;
+          else setOpen((o) => !o);
           playClick();
         }}
         onPointerEnter={(e) => {
           // hover opens the menu for a mouse only; touch uses tap
-          if (e.pointerType === "mouse") setOpen(true);
+          if (e.pointerType === "mouse" && !open) {
+            hoverOpened.current = true;
+            setOpen(true);
+          }
         }}
         aria-label="Menu"
         aria-expanded={open}
@@ -196,6 +205,11 @@ const MARBLE_GLIDE_TOP_SPEED = 240;    // px/s cruising speed of the glide: a lo
 const MARBLE_GLIDE_SETTLE = 6;         // 1/s: over the last few px it eases in exponentially, so it arrives without overshoot
 const MARBLE_GLIDE_MAX_S = 6;          // safety cap on how long the glide can take
 const MARBLE_MAX_ROLL_S = 8;           // safety cap on how long it can keep rolling
+const MARBLE_HIT_SPEED = 90;           // px/s it must be going when it meets an edge for that to count as a hit
+const MARBLE_TINT_HOLD_MS = 500;      // how long it keeps its colour once it has come to rest, before going back to white
+// Each hit repaints its background with a different one of these (it starts white). They are all
+// light enough for the black logo to stay readable.
+const MARBLE_TINTS = ["#e2ff0d", "#ffea2e", "#fa7af5", "#f95c4b", "#2892fb", "#d142a4", "#ff9d2e", "#5de2c4"];
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -265,9 +279,11 @@ function DraggableIcon() {
   const [pos, setPos] = useState(() => dockToXY(dock));
   const [held, setHeld] = useState(false);      // a pointer is dragging it
   const [moving, setMoving] = useState(false);  // the physics loop is running (held, thrown or gliding)
+  const [tint, setTint] = useState(null);        // background colour; null = the original white
+  const tintRef = useRef(null);                  // same value, readable from the physics loop
   const ball = useRef({ x: pos.x, y: pos.y, vx: 0, vy: 0 });
   // mode: "drag" (chasing the pointer at tx,ty), "roll" (thrown) or "glide" (easing into the edge at tx,ty)
-  const sim = useRef({ raf: null, mode: "drag", tx: 0, ty: 0, t: 0, last: 0 });
+  const sim = useRef({ raf: null, mode: "drag", tx: 0, ty: 0, t: 0, last: 0, tintTimer: null });
   const grab = useRef(null);                    // the press that is (maybe) dragging it
 
   // Keep the icon on its edge when the usable screen area changes. window "resize"
@@ -292,8 +308,34 @@ function DraggableIcon() {
   // Don't leave an animation frame running if the icon unmounts mid-roll
   useEffect(() => {
     const s = sim.current;
-    return () => { if (s.raf !== null) cancelAnimationFrame(s.raf); };
+    return () => {
+      if (s.raf !== null) cancelAnimationFrame(s.raf);
+      clearTimeout(s.tintTimer);
+    };
   }, []);
+
+  // A hit repaints the background, always with a colour other than the one it has now
+  const recolor = () => {
+    const pool = MARBLE_TINTS.filter((c) => c !== tintRef.current);
+    tintRef.current = pool[Math.floor(Math.random() * pool.length)];
+    setTint(tintRef.current);
+  };
+
+  // Once the icon has come to rest it keeps its colour a while, then goes back to white;
+  // moving again (see startSim) cancels that
+  const cancelTintReset = () => {
+    clearTimeout(sim.current.tintTimer);
+    sim.current.tintTimer = null;
+  };
+  const scheduleTintReset = () => {
+    cancelTintReset();
+    if (tintRef.current === null) return;
+    sim.current.tintTimer = setTimeout(() => {
+      sim.current.tintTimer = null;
+      tintRef.current = null;
+      setTint(null);
+    }, MARBLE_TINT_HOLD_MS);
+  };
 
   const stopSim = () => {
     if (sim.current.raf !== null) cancelAnimationFrame(sim.current.raf);
@@ -307,6 +349,7 @@ function DraggableIcon() {
     const p = dockToXY(next);
     ball.current = { x: p.x, y: p.y, vx: 0, vy: 0 };
     stopSim();
+    scheduleTintReset();
     setDock(next);
     setPos(p);
     try { localStorage.setItem(ICON_STORAGE_KEY, JSON.stringify(next)); } catch (err) { /* ignore */ }
@@ -332,6 +375,7 @@ function DraggableIcon() {
     const { minX, minY, maxX, maxY } = getBounds();
     // only a thrown ball bounces; one being dragged or gliding in just stops against the wall
     const bounce = s.mode === "roll" ? MARBLE_BOUNCE : 0;
+    let hit = false;
 
     for (let i = 0; i < steps; i++) {
       s.t += h;
@@ -377,6 +421,13 @@ function DraggableIcon() {
       b.x += b.vx * h;
       b.y += b.vy * h;
 
+      // how fast it is going into an edge it has just reached (0 if it isn't meeting one)
+      const into = Math.max(
+        (b.x < minX && b.vx < 0) || (b.x > maxX && b.vx > 0) ? Math.abs(b.vx) : 0,
+        (b.y < minY && b.vy < 0) || (b.y > maxY && b.vy > 0) ? Math.abs(b.vy) : 0,
+      );
+      if (into >= MARBLE_HIT_SPEED) hit = true;
+
       if (b.x < minX) { b.x = minX; if (b.vx < 0) { b.vx *= -bounce; b.vy *= MARBLE_WALL_GRIP; } }
       else if (b.x > maxX) { b.x = maxX; if (b.vx > 0) { b.vx *= -bounce; b.vy *= MARBLE_WALL_GRIP; } }
       if (b.y < minY) { b.y = minY; if (b.vy < 0) { b.vy *= -bounce; b.vx *= MARBLE_WALL_GRIP; } }
@@ -384,6 +435,7 @@ function DraggableIcon() {
     }
 
     setPos((p) => (p.x === b.x && p.y === b.y ? p : { x: b.x, y: b.y }));
+    if (hit) recolor();   // once per frame, so a corner hit doesn't flash two colours
 
     const speed = Math.hypot(b.vx, b.vy);
     if (s.mode === "roll" && (speed < MARBLE_GLIDE_SPEED || s.t > MARBLE_MAX_ROLL_S)) {
@@ -401,6 +453,7 @@ function DraggableIcon() {
   const startSim = () => {
     const s = sim.current;
     if (s.raf !== null) return;
+    cancelTintReset();
     s.last = performance.now();
     s.raf = requestAnimationFrame(tick);
     setMoving(true);
@@ -476,7 +529,10 @@ function DraggableIcon() {
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
     >
-      <img src={`${process.env.PUBLIC_URL}/COOL_icon.svg`} alt="" draggable={false} />
+      {/* the round background is plain CSS so it can change colour; the SVG is just the logo */}
+      <div className="cool-icon__body" style={tint ? { backgroundColor: tint } : undefined}>
+        <img src={tint ? `${process.env.PUBLIC_URL}/assets/logo/COOL_icon.svg` : `${process.env.PUBLIC_URL}/assets/logo/COOL_icon_FondoBlanco.svg`} style={{height: "30px", width: "auto"}} alt="" draggable={false} />
+      </div>
     </div>
   );
 }

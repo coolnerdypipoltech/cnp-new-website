@@ -285,19 +285,20 @@ function Contacto() {
                   ? "Sending…"
                   : "Send signal"}
             </button>
-            <p className="contacto__note" style={{ marginBottom: "0px" }}>Or contact us at hola@coolnerdypipol.com</p>
-            <p className="contacto__note" style={{ fontSize: "12px", marginTop: "0px" }}>
-              THIS SITE WAS NOT VIBE CODED
-            </p>
+            <p className="contacto__note" style={{ marginBottom: "0px" , marginTop: "0px" }}>Or contact us at hola@coolnerdypipol.com</p>
+
             <SocialBar />
           </form>
 
           <img
             className="contacto__logo"
-            src={`${process.env.PUBLIC_URL}/assets/logo/CNP_Brand.png`}
+            src={`${process.env.PUBLIC_URL}/assets/logo-creativo-white.png`}
             alt="Nerdy People"
             loading="lazy"
           />
+                      <p className="contacto__note" style={{ fontSize: "12px", marginTop: "10px" }}>
+              THIS SITE WAS NOT VIBE CODED
+            </p>
         </div>
       </section>
 

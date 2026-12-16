@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, useEffect } from "react";
+import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import useBodyScrollLock from "../hooks/useBodyScrollLock";
 import { useViewport } from "../context/ViewportContext";
 
 import { gsap } from "gsap";
 import { CNP_PROJECTS } from "../data";
+import { VideoPlayer } from "../components/ProjectModal";
 
 
 
@@ -15,6 +16,12 @@ function BtnPop({ onClick, style, children, selected = false }) {
   const labelHoverRef = useRef(null);
   const tlRef = useRef(null);
   const tweenRef = useRef(null);
+  // What the button should look like at rest: filled while selected or hovered
+  const selectedRef = useRef(selected);
+  const hoverRef = useRef(false);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   useEffect(() => {
     const btn = btnRef.current;
@@ -24,8 +31,11 @@ function BtnPop({ onClick, style, children, selected = false }) {
     if (!btn || !circle) return;
 
     const layout = () => {
-      const rect = btn.getBoundingClientRect();
-      const { width: w, height: h } = rect;
+      // offsetWidth/Height ignore transforms (the hover scale, entrance animations),
+      // which would otherwise make the circle too small to cover the button
+      const w = btn.offsetWidth;
+      const h = btn.offsetHeight;
+      if (!w || !h) return; // not laid out yet; the ResizeObserver calls back once it is
       const R = ((w * w) / 4 + h * h) / (2 * h);
       const D = Math.ceil(2 * R) + 2;
       const delta =
@@ -44,6 +54,11 @@ function BtnPop({ onClick, style, children, selected = false }) {
       if (label) gsap.set(label, { y: 0 });
       if (labelHover) gsap.set(labelHover, { y: h + 12, opacity: 0 });
 
+      // Rebuilding the timeline must not wipe the fill of a selected (or hovered) button:
+      // keep how far the old one had got, or start filled if it should rest filled
+      const wantsFill = selectedRef.current || hoverRef.current;
+      const reached = tlRef.current ? tlRef.current.progress() : wantsFill ? 1 : 0;
+      tweenRef.current?.kill();
       tlRef.current?.kill();
       const tl = gsap.timeline({ paused: true });
       tl.to(
@@ -83,11 +98,28 @@ function BtnPop({ onClick, style, children, selected = false }) {
         );
       }
       tlRef.current = tl;
+      tl.progress(reached);
+      // an animation that was cut short by the rebuild carries on towards its resting state
+      const rest = wantsFill ? 1 : 0;
+      if (reached !== rest) {
+        tweenRef.current = tl.tweenTo(rest * tl.duration(), {
+          duration: 0.3 * Math.abs(rest - reached),
+          ease: "power3.easeOut",
+          overwrite: "auto",
+        });
+      }
     };
 
     layout();
     window.addEventListener("resize", layout);
-    return () => window.removeEventListener("resize", layout);
+    // the button itself can change size without the window doing so (fonts loading, the
+    // selected style dropping its border, responsive padding)
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(layout) : null;
+    if (ro) ro.observe(btn);
+    return () => {
+      window.removeEventListener("resize", layout);
+      if (ro) ro.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -102,6 +134,7 @@ function BtnPop({ onClick, style, children, selected = false }) {
   }, [selected]);
 
   const handleEnter = () => {
+    hoverRef.current = true;
     const tl = tlRef.current;
     if (!tl) return;
     tweenRef.current?.kill();
@@ -113,6 +146,7 @@ function BtnPop({ onClick, style, children, selected = false }) {
   };
 
   const handleLeave = () => {
+    hoverRef.current = false;
     if (selected) return;
     const tl = tlRef.current;
     if (!tl) return;
@@ -150,99 +184,86 @@ function BtnPop({ onClick, style, children, selected = false }) {
   );
 }
 
-function VideoControls({
-  videoWrapRef,
-  videoRef,
-  isPlaying,
-  isMuted,
-  volume,
-  isFullscreen,
-  currentTime,
-  duration,
-  onTogglePlay,
-  onToggleMute,
-  onVolumeChange,
-  onToggleFullscreen,
-  onSeek,
-}) {
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+// The cards of the Services tab, in order: each one opens in the lightbox, which steps through them.
+// The cards are built in code (see .svc-card in styles.css); only the figure on top of each one is a
+// picture, from assets/about. `art` places it on the card: left / top / width, in % of the card.
+const SERVICES = [
+  {
+    id: "strategy",
+    title: "STRATEGY",
+    color: "#d13f9b",
+    art: { file: "About-1.png", left: 13.7, top: 8.53, width: 76.4 },
+    items: [
+      "Brand Strategy & Positioning.",
+      "Cultural Intelligence & Trend Forecasting.",
+      "Strategic Insights & Findings.",
+      "Listening.",
+    ],
+  },
+  {
+    id: "creativity",
+    title: "CREATIVITY",
+    color: "#3363cc",
+    art: { file: "About-2.png", left: 26.6, top: 5.82, width: 51.3 },
+    items: [
+      "360° Campaigns.",
+      "Digital Content.",
+      "Full-Service Production.",
+      "AI- Creative Workflows.",
+      "Event Productions & Brand Experiences.",
+      "Gamification.",
+    ],
+  },
+  {
+    id: "technology",
+    title: "TECHNOLOGY",
+    color: "#6639b4",
+    art: { file: "About-4.png", left: 10.17, top: 5.87, width: 84 },
+    items: [
+      "Apps, WebApps and Web Development.",
+      "Augmented Reality/ Virtual Reality/ Mixed Reality.",
+      "AI Product Development.",
+      "Game Development Immersive & Phygital Experiences.",
+    ],
+  },
+  {
+    id: "partnerships",
+    title: "COOLTURAL PARTNERSHIPS",
+    color: "#79b82b",
+    art: { file: "About-3.png", left: 9.65, top: 5.46, width: 79.7 },
+    items: [
+      "Celebrity Brand Partnerships Strategy.",
+      "Talent Contracting, Management & Direction.",
+      "Deal Structuring & Legal Advisory.",
+      "Music, Sports, Lifestyle, Gaming & Esports.",
+    ],
+  },
+];
 
+// One service card. The same card is used in the grid and in the lightbox: it scales with its own
+// width (everything inside is in cqw), so `className` is all that tells them apart.
+function ServiceCard({ service, className = "", ...rest }) {
+  const { art } = service;
   return (
-    <div className="video-controls" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        className="video-control-btn"
-        onClick={onTogglePlay}
-        aria-label={isPlaying ? "Pause" : "Play"}
-      >
-        {isPlaying ? (
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5v14l11-7z" />
-          </svg>
-        )}
-      </button>
-
-      <button
-        type="button"
-        className="video-control-btn"
-        onClick={onToggleMute}
-        aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"}
-      >
-        {isMuted || volume === 0 ? (
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3.63 3.63a1 1 0 000 1.41L7.29 8.7 7 9H3v6h4l5 5v-6.59l4.18 4.18c-.65.49-1.38.88-2.18 1.11v2.06a8.94 8.94 0 003.52-1.71l1.95 1.95a1 1 0 101.41-1.41L5.05 3.63a1 1 0 00-1.42 0zM19 12c0 .82-.15 1.59-.41 2.31l1.53 1.53c.56-1.17.88-2.48.88-3.84 0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM12 4L9.91 6.09 12 8.18V4z" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71 0 3.17-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-          </svg>
-        )}
-      </button>
-
-      <input
-        type="range"
-        className="video-volume-slider"
-        min="0"
-        max="1"
-        step="0.05"
-        value={isMuted ? 0 : volume}
-        onChange={onVolumeChange}
-        aria-label="Volume"
-      />
-
-      <input
-        type="range"
-        className="video-progress-slider"
-        min="0"
-        max={duration || 0}
-        step="0.01"
-        value={currentTime}
-        onChange={onSeek}
-        style={{ "--progress": `${progress}%` }}
-        aria-label="Seek"
-      />
-
-      <button
-        type="button"
-        className="video-control-btn"
-        onClick={onToggleFullscreen}
-        aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-      >
-        {isFullscreen ? (
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-          </svg>
-        )}
-      </button>
-    </div>
+    <article className={`svc-card ${className}`} style={{ "--svc-bg": service.color }} {...rest}>
+      <div className="svc-card__face">
+        <img
+          className="svc-card__art"
+          src={`${process.env.PUBLIC_URL}/assets/about/${art.file}`}
+          alt=""
+          draggable={false}
+          style={{ left: `${art.left}%`, top: `${art.top}%`, width: `${art.width}%` }}
+        />
+        <div className="svc-card__panel">
+          <h3 className="svc-card__title">{service.title}</h3>
+          <ul className="svc-card__list">
+            {service.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -250,77 +271,43 @@ function About() {
   const [activePopup, setActivePopup] = useState("who");
   const [activeServiceIndex, setActiveServiceIndex] = useState(0);
   const { isMobile } = useViewport();
-  const project = CNP_PROJECTS;
+  // "Our Reel" plays the same reel, in the same player, as the project modal does
+  const reel = CNP_PROJECTS.find((p) => p.id === "cnp");
+  const reelSources = isMobile && reel?.vimeoMobile?.length ? reel.vimeoMobile : reel?.vimeoDesktop;
+  const reelSrc = reelSources?.[0];
   const lastTransitionRef = useRef(0);
-  const videoRef = useRef(null);
-  const videoWrapRef = useRef(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [volume, setVolume] = useState(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [lightboxImage, setLightboxImage] = useState(null);
+  // index (in SERVICES) of the card open in the lightbox, or null
+  const [lightbox, setLightbox] = useState(null);
+  // Stepping with the arrows slides the cards sideways: `from` is the index of the one on its way out,
+  // `dir` the way they travel (+1 = towards the next card), `n` tells one step from the next. Opening a
+  // card from the grid has no `from`, so it keeps the card's usual pop-in.
+  const [slide, setSlide] = useState({ from: null, dir: 0, n: 0 });
 
-  useBodyScrollLock(Boolean(lightboxImage));
+  useBodyScrollLock(lightbox !== null);
+
+  const openLightbox = (index) => {
+    setSlide((s) => ({ from: null, dir: 0, n: s.n }));
+    setLightbox(index);
+  };
+
+  // previous (-1) / next (+1) card, wrapping round at either end like the project modal's arrows
+  const stepLightbox = useCallback((dir) => {
+    if (lightbox === null) return;
+    setSlide((s) => ({ from: lightbox, dir, n: s.n + 1 }));
+    setLightbox((lightbox + dir + SERVICES.length) % SERVICES.length);
+  }, [lightbox]);
 
   useEffect(() => {
-    if (!lightboxImage) return;
+    if (lightbox === null) return;
     const onKeyDown = (e) => {
-      if (e.key === "Escape") setLightboxImage(null);
+      if (e.key === "Escape") setLightbox(null);
+      else if (e.key === "ArrowLeft") stepLightbox(-1);
+      else if (e.key === "ArrowRight") stepLightbox(1);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxImage]);
+  }, [lightbox, stepLightbox]);
 
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      setIsFullscreen(document.fullscreenElement === videoWrapRef.current);
-    };
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () =>
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
-
-  const togglePlay = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) video.play();
-    else video.pause();
-  };
-
-  const toggleMute = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    const next = !video.muted;
-    video.muted = next;
-    setIsMuted(next);
-  };
-
-  const handleVolumeChange = (e) => {
-    const video = videoRef.current;
-    if (!video) return;
-    const next = parseFloat(e.target.value);
-    video.volume = next;
-    video.muted = next === 0;
-    setVolume(next);
-    setIsMuted(next === 0);
-  };
-
-  const handleSeek = (e) => {
-    const video = videoRef.current;
-    if (!video) return;
-    const next = parseFloat(e.target.value);
-    video.currentTime = next;
-    setCurrentTime(next);
-  };
-
-  const toggleFullscreen = () => {
-    const wrap = videoWrapRef.current;
-    if (!wrap) return;
-    if (document.fullscreenElement) document.exitFullscreen();
-    else wrap.requestFullscreen?.();
-  };
   const whoWeAreItems = useMemo(
     () => [
       {
@@ -356,13 +343,13 @@ function About() {
         className="about-container"
         style={{ marginBottom: isMobile ? "20px" : "0px" }}
       >
-        <div className="about-buttons" style={{ display: "flex", marginTop: "20px" }}>
+        <div className="about-buttons" style={{ display: "flex", marginTop: "32px" }}>
           <BtnPop
             type="button"
             style={{
-              backgroundColor: "#ffffff",
-              "--btn-fg": "#5944FF",
-              "--btn-bg": "#ffffff",
+              backgroundColor: "#efefef",
+              "--btn-fg": "#000000",
+              "--btn-bg": "#efefef",
               border: "1px solid #000000",
               color: "#000000",
             }}
@@ -374,9 +361,9 @@ function About() {
           <BtnPop
             type="button"
             style={{
-              backgroundColor: "#ffffff",
-              "--btn-fg": "#DA48AC",
-              "--btn-bg": "#ffffff",
+              backgroundColor: "#efefef",
+              "--btn-fg": "#000000",
+              "--btn-bg": "#efefef",
               border: "1px solid #000000",
               color: "#000000",
             }}
@@ -388,9 +375,9 @@ function About() {
           <BtnPop
             type="button"
             style={{
-              backgroundColor: "#ffffff",
-              "--btn-fg": "#9747FF",
-              "--btn-bg": "#ffffff",
+              backgroundColor: "#efefef",
+              "--btn-fg": "#000000",
+              "--btn-bg": "#efefef",
               border: "1px solid #000000",
               color: "#000000",
             }}
@@ -411,9 +398,6 @@ function About() {
                 >
                   
                   <div className="about-popup-copy">
-                    <p className="about-text" style={{ marginBottom: "10px", fontWeight: "800", fontSize: "20px", fontFamily: "var(--font-display)" }}>
-                      01 ABOUT US
-                    </p>
                     <p className="about-text-label" style={{ fontFamily: "var(--font-display)" }}>
                       COOLTURE CREATIVE COMPANY
                     </p>
@@ -456,84 +440,41 @@ function About() {
           )}
 
           {activePopup === "services" && (<>
-          
-          <p className="about-text-number" >02 WHAT WE DO</p>
-          <div className="about-popup-body" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "10px", height: "fit-content", marginTop: "20px" }}>
+          <div className="about-popup-body servicesHelper" style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "30px", height: "fit-content", marginTop: "30px" }}>
             
-            <img
-              src={`${process.env.PUBLIC_URL}/assets/about/About-01.png`}
-              alt="about"
-              className="about-popup-image-item"
-              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-01.png`)}
-            />
-            <img
-              src={`${process.env.PUBLIC_URL}/assets/about/About-02.png`}
-              alt="about"
-              className="about-popup-image-item"
-              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-02.png`)}
-            />
-            <img
-              src={`${process.env.PUBLIC_URL}/assets/about/About-03.png`}
-              alt="about"
-              className="about-popup-image-item"
-              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-03.png`)}
-            />
-            <img
-              src={`${process.env.PUBLIC_URL}/assets/about/About-04.png`}
-              alt="about"
-              className="about-popup-image-item"
-              onClick={() => setLightboxImage(`${process.env.PUBLIC_URL}/assets/about/About-04.png`)}
-            />
+            {SERVICES.map((service, index) => (
+              <ServiceCard
+                key={service.id}
+                service={service}
+                className="svc-card--grid"
+                role="button"
+                tabIndex={0}
+                aria-label={`${service.title}: open larger`}
+                onClick={() => openLightbox(index)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openLightbox(index);
+                  }
+                }}
+              />
+            ))}
 
           </div>
           
           </>)}
 
           {activePopup === "hero" && (
-            <div className="about-popup-body" style={{ display: "flex", justifyContent: "flex-start", alignItems: "center", flexDirection: "column", gap: "0px", height: "100%" }}>
-              <p className="about-text-number"  style={{ marginBottom: "10px" }}>03 SELECTED WORK</p>
-              <p className="about-text2 about-hero-text" >LESS TALK. MORE REPLAY</p>
-              <div className="about-video-wrap" ref={videoWrapRef}>
-                <video
-                  ref={videoRef}
-                  className="about-popup-video"
-                  playsInline
-                  onClick={togglePlay}
-                  onPlay={() => setIsPlaying(true)}
-                  onPause={() => setIsPlaying(false)}
-                  onTimeUpdate={(e) => setCurrentTime(e.target.currentTime)}
-                  onLoadedMetadata={(e) => setDuration(e.target.duration)}
-                >
-                  <source src={`${process.env.PUBLIC_URL}/assets/videos/VIDEO_WEB.mp4`} type="video/mp4" />
-                </video>
-
-                {!isPlaying && (
-                  <button
-                    type="button"
-                    className="video-center-play"
-                    onClick={togglePlay}
-                    aria-label="Play video"
-                  >
-                    <svg viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  </button>
-                )}
-
-                <VideoControls
-                  videoWrapRef={videoWrapRef}
-                  videoRef={videoRef}
-                  isPlaying={isPlaying}
-                  isMuted={isMuted}
-                  volume={volume}
-                  isFullscreen={isFullscreen}
-                  currentTime={currentTime}
-                  duration={duration}
-                  onTogglePlay={togglePlay}
-                  onToggleMute={toggleMute}
-                  onVolumeChange={handleVolumeChange}
-                  onToggleFullscreen={toggleFullscreen}
-                  onSeek={handleSeek}
+            <div className="about-popup-body clamp-container" style={{ display: "flex", justifyContent: "flex-start", alignItems: "center", flexDirection: "column", gap: "0px", height: "100%" }}>
+              <p className="about-text-number servicesHelper2"  style={{ marginBottom: "10px" }}></p>
+              <p className="about-text2 about-hero-text servicesHelper" style={{textAlign: "left", width: "100%"}} >LESS TALK. MORE REPLAY</p>
+              <div className="about-video-wrap">
+                <VideoPlayer
+                  key={reelSrc}
+                  src={reelSrc}
+                  title={reel?.name}
+                  id={reel?.id}
+                  contained
                 />
               </div>
             </div>
@@ -541,26 +482,55 @@ function About() {
         </div>
       </div>
 
-      {lightboxImage && (
+      {lightbox !== null && (
         <div
           className="image-lightbox-overlay"
-          onClick={() => setLightboxImage(null)}
+          onClick={() => setLightbox(null)}
         >
-        <button
-        
-          className="modal__close modal__close--outside image-lightbox-close"
-          style={{ background: project.bg, width: "110px" }}
-          onClick={() => setLightboxImage(null)}
-          aria-label="Cerrar"
-        >
-          <p>Cerrar</p>
-        </button>
-          <img
-            src={lightboxImage}
-            alt="about enlarged"
-            className="image-lightbox-img"
+        {/* the card, with the project modal's previous / next arrows either side of it, centred on its height.
+            The stage is exactly as big as the card, so the X sits in the card's own top-right corner. */}
+        <div className="image-lightbox-stage">
+          <button
+            type="button"
+            className="modal__close modal__close--frame"
+            onClick={() => setLightbox(null)}
+            aria-label="Cerrar"
+          >
+            <img src={`${process.env.PUBLIC_URL}/assets/icons/close_24dp.svg`} alt="" />
+          </button>
+          <button
+            type="button"
+            className="image-lightbox-arrow image-lightbox-arrow--prev"
+            onClick={(e) => { e.stopPropagation(); stepLightbox(-1); }}
+            aria-label="Anterior"
+          >
+            <img src={`${process.env.PUBLIC_URL}/assets/icons/arrow_back_white.svg`} alt="" />
+          </button>
+          {slide.from !== null && (
+            // the card being replaced: it slides out on top of the new one's spot, then goes
+            <ServiceCard
+              key={`out-${slide.n}`}
+              service={SERVICES[slide.from]}
+              aria-hidden="true"
+              className={`svc-card--lightbox svc-card--out-${slide.dir > 0 ? "next" : "prev"}`}
+              onAnimationEnd={() => setSlide((s) => ({ ...s, from: null }))}
+            />
+          )}
+          <ServiceCard
+            key={SERVICES[lightbox].id}
+            service={SERVICES[lightbox]}
+            className={`svc-card--lightbox${slide.dir ? ` svc-card--in-${slide.dir > 0 ? "next" : "prev"}` : ""}`}
             onClick={(e) => e.stopPropagation()}
           />
+          <button
+            type="button"
+            className="image-lightbox-arrow image-lightbox-arrow--next"
+            onClick={(e) => { e.stopPropagation(); stepLightbox(1); }}
+            aria-label="Siguiente"
+          >
+            <img src={`${process.env.PUBLIC_URL}/assets/icons/arrow_back_white.svg`} alt="" style={{ scale: "-1" }} />
+          </button>
+        </div>
         </div>
       )}
     </section>
