@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/cnp-new-website/static/css/main.0749d5b5.css",
-    "main.js": "/cnp-new-website/static/js/main.4a596239.js",
+    "main.js": "/cnp-new-website/static/js/main.fcc37d9f.js",
     "static/js/453.c080c17e.chunk.js": "/cnp-new-website/static/js/453.c080c17e.chunk.js",
     "static/media/rive_fallback.wasm": "/cnp-new-website/static/media/rive_fallback.98ea152a055555d529e7.wasm",
     "static/media/rive.wasm": "/cnp-new-website/static/media/rive.303695cb2604680d4b79.wasm",
@@ -9,11 +9,11 @@
     "static/media/Horizon.otf": "/cnp-new-website/static/media/Horizon.3d45dd95383aa5807d4b.otf",
     "index.html": "/cnp-new-website/index.html",
     "main.0749d5b5.css.map": "/cnp-new-website/static/css/main.0749d5b5.css.map",
-    "main.4a596239.js.map": "/cnp-new-website/static/js/main.4a596239.js.map",
+    "main.fcc37d9f.js.map": "/cnp-new-website/static/js/main.fcc37d9f.js.map",
     "453.c080c17e.chunk.js.map": "/cnp-new-website/static/js/453.c080c17e.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.0749d5b5.css",
-    "static/js/main.4a596239.js"
+    "static/js/main.fcc37d9f.js"
   ]
 }
