@@ -1,15 +1,15 @@
 /* ============================================================
    NAV
    ============================================================ */
-.nav__links { display: flex; gap: clamp(14px, 2vw, 30px); align-items: center; }
+.nav__links { display: flex; gap: clamp(14 * var(--px), 2vw, 30 * var(--px)); align-items: center; }
 .nav__link {
   font-family: var(--font-body);
   font-weight: 700;
-  font-size: 13px;
+  font-size: calc(13 * var(--px));
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #fff;
-  padding: 6px 2px;
+  padding: calc(6 * var(--px)) calc(2 * var(--px));
   position: relative;
   transition: color 200ms var(--ease-out);
 }
@@ -18,7 +18,7 @@
   content: "";
   position: absolute;
   left: 0; bottom: 0;
-  width: 0; height: 3px;
+  width: 0; height: calc(3 * var(--px));
   background: var(--cnp-acid);
   transition: width 200ms var(--ease-out);
 }
@@ -26,12 +26,12 @@
 
 .nav__burger {
   display: none;
-  width: 44px; height: 44px;
+  width: calc(44 * var(--px)); height: calc(44 * var(--px));
   align-items: center; justify-content: center;
   color: #fff;
 }
 .nav.is-scrolled .nav__burger { color: var(--cnp-ink); }
-.nav__burger i { width: 26px; height: 26px; }
+.nav__burger i { width: calc(26 * var(--px)); height: calc(26 * var(--px)); }
 
 @media (max-width: 760px) {
   .nav__burger { display: flex; }
@@ -58,11 +58,11 @@
    Everything is sized off --fnav-s (set from nav.jsx, 1 = original size). */
 .fnav {
   position: fixed;
-  top: var(--fnav-m, 12px);
-  right: var(--fnav-m, 12px);
+  top: var(--fnav-m, calc(12 * var(--px)));
+  right: var(--fnav-m, calc(12 * var(--px)));
   z-index: 131;                   /* above .cool-icon, so the open menu covers it */
-  width: calc(44px * var(--fnav-s, 1));
-  height: calc(44px * var(--fnav-s, 1));
+  width: calc(44 * var(--px) * var(--fnav-s, 1));
+  height: calc(44 * var(--px) * var(--fnav-s, 1));
 }
 
 .fnav__trigger {
@@ -75,8 +75,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(18px * var(--fnav-s, 1));
-  box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+  font-size: calc(18 * var(--px) * var(--fnav-s, 1));
+  box-shadow: 0 calc(2 * var(--px)) calc(12 * var(--px)) rgba(0,0,0,0.18);
   transition: background 200ms, color 200ms, transform 200ms;
   z-index: 2;
   opacity: 1;
@@ -95,8 +95,8 @@
   position: relative;
   z-index: 2;
   line-height: 1;
-  width: calc(24px * var(--fnav-s, 1));
-  height: calc(24px * var(--fnav-s, 1));
+  width: calc(24 * var(--px) * var(--fnav-s, 1));
+  height: calc(24 * var(--px) * var(--fnav-s, 1));
   pointer-events: none;
   -webkit-user-drag: none;
 }
@@ -106,7 +106,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid rgba(255,255,255,0.7);
+  border: calc(2 * var(--px)) solid rgba(255,255,255,0.7);
   animation: fnav-pulse 2.4s ease-out infinite;
   pointer-events: none;
 }
@@ -122,31 +122,31 @@
    Desktop (min-width 801px, see the end of this block): a row that unfolds sideways from the button. */
 .fnav__menu {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 10 * var(--px));
   right: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(2px * var(--fnav-s, 1));
+  gap: calc(2 * var(--px) * var(--fnav-s, 1));
   background: #000;
-  border-radius: calc(16px * var(--fnav-s, 1));
-  padding: calc(12px * var(--fnav-s, 1)) calc(14px * var(--fnav-s, 1)) 0 calc(14px * var(--fnav-s, 1));
-  min-width: calc(160px * var(--fnav-s, 1));
+  border-radius: calc(16 * var(--px) * var(--fnav-s, 1));
+  padding: calc(12 * var(--px) * var(--fnav-s, 1)) calc(14 * var(--px) * var(--fnav-s, 1)) 0 calc(14 * var(--px) * var(--fnav-s, 1));
+  min-width: calc(160 * var(--px) * var(--fnav-s, 1));
   /* never taller than the space under the button (scrolls on short screens) */
-  max-height: calc(100vh - var(--fnav-m, 12px) - 44px * var(--fnav-s, 1) - 18px);
-  max-height: calc(100dvh - var(--fnav-m, 12px) - 44px * var(--fnav-s, 1) - 18px);
+  max-height: calc(100vh - var(--fnav-m, 12 * var(--px)) - 44 * var(--px) * var(--fnav-s, 1) - 18 * var(--px));
+  max-height: calc(100dvh - var(--fnav-m, 12 * var(--px)) - 44 * var(--px) * var(--fnav-s, 1) - 18 * var(--px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.22);
+  box-shadow: 0 calc(8 * var(--px)) calc(32 * var(--px)) rgba(0,0,0,0.22);
   opacity: 0;
   visibility: hidden;            /* closed: out of the tab order too, once the fade has finished */
   pointer-events: none;
-  transform: translateY(-8px) scale(0.96);
+  transform: translateY(calc(-8 * var(--px))) scale(0.96);
   transform-origin: top right;
   transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), visibility 0s linear 220ms;
-  -webkit-border-radius: calc(16px * var(--fnav-s, 1));
-  -moz-border-radius: calc(16px * var(--fnav-s, 1));
-  -ms-border-radius: calc(16px * var(--fnav-s, 1));
-  -o-border-radius: calc(16px * var(--fnav-s, 1));
+  -webkit-border-radius: calc(16 * var(--px) * var(--fnav-s, 1));
+  -moz-border-radius: calc(16 * var(--px) * var(--fnav-s, 1));
+  -ms-border-radius: calc(16 * var(--px) * var(--fnav-s, 1));
+  -o-border-radius: calc(16 * var(--px) * var(--fnav-s, 1));
 }
 
 .fnav__menu--open {
@@ -160,17 +160,17 @@
 .fnav__item {
   width: 100%;
   text-align: left;
-  padding: calc(8px * var(--fnav-s, 1)) calc(16px * var(--fnav-s, 1));
-  border-radius: calc(10px * var(--fnav-s, 1));
+  padding: calc(8 * var(--px) * var(--fnav-s, 1)) calc(16 * var(--px) * var(--fnav-s, 1));
+  border-radius: calc(10 * var(--px) * var(--fnav-s, 1));
   color: #fff;
   font-family: var(--font-body);
-  font-size: calc(14px * var(--fnav-s, 1));
+  font-size: calc(14 * var(--px) * var(--fnav-s, 1));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   transition: background 150ms, color 150ms;
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(calc(6 * var(--px)));
 }
 
 .fnav__menu--open .fnav__item {
@@ -193,13 +193,13 @@
 /* the social buttons: white discs with a black icon, swapped on hover */
 .fnav .social-bar {
   justify-content: center;
-  margin-top: calc(5px * var(--fnav-s, 1));
-  gap: calc(16px * var(--fnav-s, 1));
+  margin-top: calc(5 * var(--px) * var(--fnav-s, 1));
+  gap: calc(16 * var(--px) * var(--fnav-s, 1));
 }
 .fnav .social-btn {
   background: #fff;
   color: #000;
-  box-shadow: inset 0 0 0 1.5px #fff;
+  box-shadow: inset 0 0 0 calc(1.5 * var(--px)) #fff;
 }
 .fnav .social-btn:hover,
 .fnav .social-btn:focus-visible {
@@ -207,34 +207,34 @@
   color: #fff;
 }
 
-.fnav__pad { height: calc(16px * var(--fnav-s, 1)); }
+.fnav__pad { height: calc(16 * var(--px) * var(--fnav-s, 1)); }
 
 /* ── Desktop: the menu unfolds sideways, as a row to the left of the button, along the top of the page ── */
 @media (min-width: 801px) {
   .fnav__menu {
     top: 0;
-    right: calc(100% + 10px * var(--fnav-s, 1));
+    right: calc(100% + 10 * var(--px) * var(--fnav-s, 1));
     height: 100%;
     flex-direction: row;
     align-items: center;
-    gap: calc(2px * var(--fnav-s, 1));
-    padding: 0 calc(8px * var(--fnav-s, 1));
+    gap: calc(2 * var(--px) * var(--fnav-s, 1));
+    padding: 0 calc(8 * var(--px) * var(--fnav-s, 1));
     min-width: 0;
     max-height: none;
     overflow: visible;
-    border-radius: 999px;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.22);
+    border-radius: calc(999 * var(--px));
+    box-shadow: 0 calc(6 * var(--px)) calc(24 * var(--px)) rgba(0,0,0,0.22);
     /* it is always there; what changes is how much of it is uncovered. The clip box reaches 30px past
        the bar on the other sides so the shadow is not cut off, and its left edge sweeps from the button
        outward. Closed it is one line wide, so nothing shows. */
     opacity: 1;
     transform: none;
-    clip-path: inset(-30px 0 -30px 100%);
+    clip-path: inset(calc(-30 * var(--px)) 0 calc(-30 * var(--px)) 100%);
     transition: clip-path 480ms var(--ease-out), visibility 0s linear 480ms;
   }
   .fnav__menu--open {
     transform: none;
-    clip-path: inset(-30px -30px -30px -30px);
+    clip-path: inset(calc(-30 * var(--px)) calc(-30 * var(--px)) calc(-30 * var(--px)) calc(-30 * var(--px)));
     transition: clip-path 480ms var(--ease-out), visibility 0s;
   }
 
@@ -243,10 +243,10 @@
     flex: 0 0 auto;
     text-align: center;
     white-space: nowrap;
-    padding: calc(8px * var(--fnav-s, 1)) calc(clamp(7px, 1vw, 14px) * var(--fnav-s, 1));
-    border-radius: 999px;
-    font-size: calc(clamp(11px, 1.3vw, 14px) * var(--fnav-s, 1));
-    transform: translateX(calc(16px * var(--fnav-s, 1)));
+    padding: calc(8 * var(--px) * var(--fnav-s, 1)) calc(clamp(7 * var(--px), 1vw, 14 * var(--px)) * var(--fnav-s, 1));
+    border-radius: calc(999 * var(--px));
+    font-size: calc(clamp(11 * var(--px), 1.3vw, 14 * var(--px)) * var(--fnav-s, 1));
+    transform: translateX(calc(16 * var(--px) * var(--fnav-s, 1)));
     /* closing: they go at once, while the bar folds back */
     transition: background 150ms, color 150ms, opacity 140ms ease, transform 140ms ease;
   }
@@ -262,10 +262,10 @@
 
   .fnav .social-bar {
     flex: 0 0 auto;
-    margin: 0 0 0 calc(4px * var(--fnav-s, 1));
-    padding-left: calc(12px * var(--fnav-s, 1));
-    border-left: 1px solid rgba(255,255,255,0.28);
-    gap: calc(10px * var(--fnav-s, 1));
+    margin: 0 0 0 calc(4 * var(--px) * var(--fnav-s, 1));
+    padding-left: calc(12 * var(--px) * var(--fnav-s, 1));
+    border-left: calc(1 * var(--px)) solid rgba(255,255,255,0.28);
+    gap: calc(10 * var(--px) * var(--fnav-s, 1));
     align-items: center;
   }
   .fnav__pad { display: none; }
@@ -308,12 +308,12 @@
   justify-content: center;
   align-items: center;
   /* a little depth so it reads as a solid object; it lifts off the page while held */
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 calc(2 * var(--px)) calc(3 * var(--px)) rgba(0, 0, 0, 0.35));
   transition: background-color 180ms ease-out, transform 220ms var(--ease-out), filter 220ms var(--ease-out);
 }
 .cool-icon--held .cool-icon__body {
   transform: scale(1.12);
-  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 calc(8 * var(--px)) calc(8 * var(--px)) rgba(0, 0, 0, 0.4));
 }
 
 .cool-icon img {

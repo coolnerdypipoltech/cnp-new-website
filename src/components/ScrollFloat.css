@@ -4,12 +4,12 @@
 
 .scroll-float-text {
   display: inline-block;
-  font-size: 50px;
+  font-size: calc(50 * var(--px));
   font-weight: 900;
   text-align: center;
   line-height: 1.5;
   width: 50%;
-  max-width: 1000px;
+  max-width: calc(1000 * var(--px));
 }
 
 .char {

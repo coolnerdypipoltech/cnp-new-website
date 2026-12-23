@@ -1,7 +1,8 @@
-// ── Watch List: the YouTube playlist player with its videos listed underneath ──
+// ── Watch List: the YouTube player; a playlist gets its videos listed underneath ──
 // No API key needed: the player itself (IFrame API) tells which videos the playlist has,
 // and YouTube's oEmbed endpoint gives each one's title and channel. Change the playlist
-// in the embed URL and this list follows.
+// in the embed URL and this list follows. The link of a single video has no list: then only
+// the player is shown.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 // ── YouTube IFrame API, loaded once for the whole page ──
@@ -52,7 +53,11 @@ function fetchMeta(id) {
 const SKELETON_ROWS = [0, 1, 2, 3];
 const GIVE_UP_AFTER_MS = 10000;
 
+// a playlist link carries ?list=…, the link of one video does not
+export const isPlaylistUrl = (url) => /[?&]list=/.test(url);
+
 function YoutubePlaylist({ embedUrl, title }) {
+  const isPlaylist = isPlaylistUrl(embedUrl);
   const iframeRef = useRef(null);
   const playerRef = useRef(null);
   const listRef = useRef(null);
@@ -61,16 +66,18 @@ function YoutubePlaylist({ embedUrl, title }) {
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
 
-  // the user's embed + what the IFrame API needs to talk to it.
+  // the user's embed + our parameters.
   // playsinline: on an iPhone the video plays inside the popup, not in the full-screen player
-  // that would hide the list.
-  const src = useMemo(
-    () => `${embedUrl}&enablejsapi=1&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`,
-    [embedUrl]
-  );
+  // that would hide the list. A playlist also needs what the IFrame API talks to it with.
+  const src = useMemo(() => {
+    const params = ["playsinline=1"];
+    if (isPlaylist) params.push("enablejsapi=1", `origin=${encodeURIComponent(window.location.origin)}`);
+    return `${embedUrl}${embedUrl.includes("?") ? "&" : "?"}${params.join("&")}`;
+  }, [embedUrl, isPlaylist]);
 
   // connect to the player already on the page and read the playlist from it
   useEffect(() => {
+    if (!isPlaylist) return undefined;
     let cancelled = false;
     const giveUp = setTimeout(() => setIds((prev) => (prev === null ? [] : prev)), GIVE_UP_AFTER_MS);
 
@@ -106,7 +113,7 @@ function YoutubePlaylist({ embedUrl, title }) {
       clearTimeout(giveUp);
       playerRef.current = null;
     };
-  }, []);
+  }, [isPlaylist]);
 
   // titles and channels, filled in as they arrive
   useEffect(() => {
@@ -141,8 +148,8 @@ function YoutubePlaylist({ embedUrl, title }) {
     setCurrent(index);
   };
 
-  // the API is blocked or the playlist is empty: only the player stays
-  const showList = ids === null || ids.length > 0;
+  // one video, a blocked API or an empty playlist: only the player stays
+  const showList = isPlaylist && (ids === null || ids.length > 0);
 
   return (
     <div className="yt-playlist">

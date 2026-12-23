@@ -34,17 +34,23 @@ import { World } from "./generator.js";
 import { Renderer } from "./render.js";
 import { randomSeed } from "./rng.js";
 import { createState, revive as reviveSim, step } from "./sim.js";
+import { Booster } from "./booster.js";
+import { Portal } from "./portal.js";
+import { Sound } from "./sound.js";
+import { Spark } from "./spark.js";
 
 const DEATH_DELAY = 0.95; // seconds of death animation before "game over"
 const COUNTDOWN_SPEED = 1.25; // 3 → 0 in 2.4 s
 const MAX_STEPS_PER_FRAME = 12;
 const MAX_PARTICLES = 280;
-const HALF_PI = Math.PI / 2;
+const HOP_EVERY = 1.7; // seconds between the hops on the menu
+const HOP_AIR = 0.45; // share of that time spent in the air
+const ATTRACT_X = 170; // where it hops there: left of the title card, which starts at 323
 
 const ACID = [226, 255, 13];
 const WHITE = [255, 255, 255];
-const INK = [10, 6, 24];
 const GOLD = [255, 196, 0];
+const SPARK_SHARDS = [[209, 66, 196], [246, 236, 228], [20, 168, 230]]; // board, star, wheels
 
 const MODE_HINT = { ship: "HOLD TO FLY", ufo: "TAP TO HOVER" };
 const VIEW_HINT = { mirror: "REVERSED! RUN THE OTHER WAY", flip: "UPSIDE DOWN!" };
@@ -55,12 +61,18 @@ export class GameEngine {
    * @param {{ onState?: (s: string) => void,
    *           onGameOver?: (r: object) => void,
    *           touch?: boolean,
-   *           reducedMotion?: boolean }} opts
+   *           reducedMotion?: boolean,
+   *           sound?: boolean }} opts
    */
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false });
-    this.renderer = new Renderer(this.ctx, loadArt());
+    this.spark = new Spark(); // the player's Rive animation
+    this.hop = -1; // last menu hop it was told about
+    this.gate = new Portal(); // the Rive portal that changes the mode
+    this.booster = new Booster(); // the Rive jump pad
+    this.renderer = new Renderer(this.ctx, loadArt(), this.spark, this.gate, this.booster);
+    this.sound = new Sound({ on: opts.sound !== false }); // music and effects
     this.onState = opts.onState || (() => {});
     this.onGameOver = opts.onGameOver || (() => {});
     this.touch = !!opts.touch;
@@ -83,8 +95,6 @@ export class GameEngine {
     this._resetRunState();
 
     this.destroyed = false;
-    this.dim = 0; // 0..1, eased towards dimTarget
-    this.dimTarget = 0;
     this.hudOn = true;
     this.last = performance.now();
     this._frame = this._frame.bind(this);
@@ -115,12 +125,9 @@ export class GameEngine {
     this.best = Math.max(0, score | 0);
   }
 
-  /**
-   * Dim the scene (a menu / panel is open over it). Done here, not with a DOM
-   * layer, so the HUD stays bright on top of the dimmed world like in the design.
-   */
-  setDim(on) {
-    this.dimTarget = on ? 1 : 0;
+  /** Music and effects, all on or all off (the pause menu's button). */
+  setSound(on) {
+    this.sound.setOn(on);
   }
 
   /** Show or hide the score / stage / best readout (the high score table has none). */
@@ -164,7 +171,8 @@ export class GameEngine {
     this.acc = 0;
     this.shake = 0;
     this.flash = this.reducedMotion ? 0 : 0.6;
-    this.rot = 0;
+    this.tilt = 0;
+    this.spark.reset();
     this.clearInput();
     this.banner = { text: "REVIVED!", t: 1.8 };
     this._puff(this.sim.x, this.sim.y, 26, GOLD, 0.7);
@@ -175,6 +183,8 @@ export class GameEngine {
 
   /** Begin a fresh run. */
   start(seed = randomSeed()) {
+    this.sound.unlock(); // (called from a click or a key, which browsers want)
+    this.sound.rewind(); // the song starts over with the run
     this.seed = seed;
     this.world = new World(seed);
     this.world.ensure(START_X + 100);
@@ -201,6 +211,7 @@ export class GameEngine {
 
   resume() {
     if (this.state !== "paused") return;
+    this.sound.unlock();
     this.clearInput();
     this.countdown = 3;
     this._setState("countdown");
@@ -217,6 +228,7 @@ export class GameEngine {
 
   press(source = "default") {
     if (this.state !== "playing") return;
+    this.sound.unlock(); // phones may put the audio to sleep: any tap wakes it
     this.sources.add(source);
     this.queuedPress = true;
   }
@@ -235,13 +247,18 @@ export class GameEngine {
     cancelAnimationFrame(this.raf);
     document.removeEventListener("visibilitychange", this._onVisibility);
     window.removeEventListener("blur", this._onBlur);
+    this.spark.destroy();
+    this.gate.destroy();
+    this.booster.destroy();
+    this.sound.destroy();
   }
 
   // ---- internals -----------------------------------------------------------
 
   _resetRunState() {
     this.acc = 0;
-    this.rot = 0;
+    this.tilt = 0;
+    if (this.spark) this.spark.reset();
     this.shake = 0;
     this.flash = 0;
     this.banner = null;
@@ -270,6 +287,8 @@ export class GameEngine {
   _setState(s) {
     if (this.state === s) return;
     this.state = s;
+    // the song plays while a run is on: not on the menu, while paused or after a crash
+    this.sound.setMusic(s === "playing" || s === "countdown");
     this.onState(s);
   }
 
@@ -285,8 +304,6 @@ export class GameEngine {
   _update(dt) {
     this.time += dt;
     this.renderer.update(dt);
-    const dd = this.dimTarget - this.dim;
-    this.dim = Math.abs(dd) < 0.01 ? this.dimTarget : this.dim + dd * (1 - Math.exp(-14 * dt));
     if (this.state === "playing") {
       // on-screen messages only run down while the game is actually running
       if (this.banner && (this.banner.t -= dt) <= 0) this.banner = null;
@@ -295,6 +312,19 @@ export class GameEngine {
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.flash = Math.max(0, this.flash - dt * 2.6);
     if (this.state === "playing" || this.state === "dead") this._advanceView(dt);
+    if (this.state === "playing" || this.state === "menu") {
+      const { sim } = this;
+      // the ollie waits in the air while the cube is still falling
+      const airborne = this.state === "playing" && sim.mode === "cube" && !sim.grounded;
+      this.spark.advance(dt, airborne, sim ? sim.mode : "cube");
+    }
+    if (this.state === "menu") {
+      const hop = Math.floor(this.time / HOP_EVERY);
+      if (hop !== this.hop) {
+        this.hop = hop;
+        this.spark.jump(HOP_AIR * HOP_EVERY);
+      }
+    }
 
     switch (this.state) {
       case "playing":
@@ -349,34 +379,36 @@ export class GameEngine {
     this.queuedPress = false;
     const wasGrounded = sim.grounded;
     const fallSpeed = -sim.vy;
+    const press = held && !sim.prevHeld;
     step(sim, world, held);
+    // flying, every press gets the vehicle's own reaction
+    if (press && sim.mode !== "cube") this.spark.click(sim.mode);
 
-    // visual rotation of the cube: half a turn per jump, then snap to the nearest face
-    if (sim.mode === "cube") {
-      if (!sim.grounded) this.rot += (Math.PI / AIR_TIME) * DT;
-      else {
-        const target = Math.round(this.rot / HALF_PI) * HALF_PI;
-        this.rot += (target - this.rot) * Math.min(1, 40 * DT);
-      }
-      // landing thud: a burst of dust, bigger for harder landings
-      if (!wasGrounded && sim.grounded && fallSpeed > 8) {
-        this._dust(sim.x - 0.2, sim.y - BODY.cube.hh, Math.min(8, 3 + Math.floor(fallSpeed / 8)));
-      }
-      if (this.rot > 50) this.rot -= Math.floor(this.rot / (Math.PI * 2)) * Math.PI * 2;
-    } else {
-      this.rot = 0;
+    // landing thud: a burst of dust, bigger for harder landings
+    if (sim.mode === "cube" && !wasGrounded && sim.grounded && fallSpeed > 8) {
+      this._dust(sim.x - 0.2, sim.y - BODY.cube.hh, Math.min(8, 3 + Math.floor(fallSpeed / 8)));
     }
+
+    // Spark leans with the way it is going; level while it rolls on something
+    let lean = 0;
+    if (sim.mode === "ship") lean = -Math.atan2(sim.vy, sim.speed * 1.2) * 0.8;
+    else if (!sim.grounded) lean = -sim.vy * 0.016;
+    const most = sim.mode === "ship" ? 0.55 : 0.28;
+    this.tilt += (Math.max(-most, Math.min(most, lean)) - this.tilt) * Math.min(1, 18 * DT);
 
     // events from the simulation
     const c = this.counters;
     if (sim.jumps !== c.jumps) {
       c.jumps = sim.jumps;
+      this.sound.play("jump"); // a jump, or a hop of the ship
+      this.spark.jump(AIR_TIME);
       if (sim.mode === "cube") this._dust(sim.x - 0.3, sim.y - BODY.cube.hh, 6);
-      else this._puff(sim.x - 0.2, sim.y - 0.2, 4, WHITE);
       if (this.hint && this.runs <= 3 && this.hint.text.includes("JUMP")) this.hint.t = Math.min(this.hint.t, 0.5);
     }
     if (sim.pads !== c.pads) {
       c.pads = sim.pads;
+      this.sound.play("jump");
+      this.spark.jump(AIR_TIME);
       this.flash = Math.max(this.flash, 0.25);
       this._puff(sim.x, sim.y - 0.3, 14, ACID);
     }
@@ -392,16 +424,12 @@ export class GameEngine {
     }
     if (sim.pickups.length) this._collect(sim.pickups);
 
-    // continuous particles (running dust / engine flames)
+    // running dust (the ship and the jetpack have flames of their own)
     this.trailT += DT;
     if (this.trailT >= 0.035) {
       this.trailT = 0;
       if (sim.mode === "cube" && sim.grounded) {
         this._dust(sim.x - 0.45, sim.y - BODY.cube.hh, 1);
-      } else if (sim.mode === "ship") {
-        this._flame(sim.x - 0.55, sim.y - 0.05);
-      } else if (sim.mode === "ufo") {
-        this._puff(sim.x - 0.4, sim.y - 0.1, 1, WHITE, 0.4);
       }
     }
 
@@ -461,9 +489,10 @@ export class GameEngine {
 
   // ---- coins ----------------------------------------------------------------
 
-  /** The sim picked up coins this step: hide them, pop a "+10" and sparkle. */
+  /** The sim picked up coins this step: hide them, pop a "+10", chime and sparkle. */
   _collect(ids) {
     const { sim, world } = this;
+    this.sound.play("coin");
     const near = world.near(sim.x - 2, sim.x + 2, this._coinScratch || (this._coinScratch = []));
     for (let i = 0; i < near.length; i++) {
       const o = near[i];
@@ -490,13 +519,14 @@ export class GameEngine {
       revives: this.revives,
     };
     this.clearInput();
+    this.sound.play("death");
     if (!this.reducedMotion) {
       this.shake = 1;
       this.flash = 0.7;
     }
     this.deadT = 0;
     this.reported = false;
-    // burst of cube-coloured shards
+    // burst of shards in the player's colours
     for (let i = 0; i < 34; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * 9;
@@ -508,7 +538,7 @@ export class GameEngine {
         g: 22,
         life: 0.7 + Math.random() * 0.7,
         size: 8 + Math.random() * 16,
-        c: i % 3 === 0 ? INK : i % 3 === 1 ? ACID : WHITE,
+        c: SPARK_SHARDS[i % 3],
         rot: Math.random() * 3,
         vr: (Math.random() - 0.5) * 12,
         shrink: true,
@@ -539,20 +569,6 @@ export class GameEngine {
         shrink: true,
       });
     }
-  }
-
-  _flame(x, y) {
-    this._spawn({
-      x,
-      y: y + (Math.random() - 0.5) * 0.2,
-      vx: -4 - Math.random() * 3,
-      vy: (Math.random() - 0.5) * 1.5,
-      g: 0,
-      life: 0.3,
-      size: 10 + Math.random() * 8,
-      c: Math.random() < 0.5 ? ACID : [249, 92, 75],
-      shrink: true,
-    });
   }
 
   _puff(x, y, n, c, life = 0.5) {
@@ -612,25 +628,24 @@ export class GameEngine {
     f.hint = showText ? this.hint : null;
     f.countdown = this.state === "countdown" ? this.countdown : 0;
     f.best = this.best;
-    f.dim = this.dim;
     f.hud = this.hudOn;
     f.mx = this.mx;
     f.fy = this.fy;
     f.floaters = this.floaters;
 
     if (!sim) {
-      // menu: attract mode (ground scrolls, the cube hops on the spot)
+      // menu: attract mode (ground scrolls, Spark hops on the spot)
       f.attract = true;
       f.camX = this.time * 8;
       f.speed = 9;
       f.alpha = 0;
       f.sim = null;
-      const phase = (this.time % 1.7) / 1.7;
-      const p = Math.min(1, phase / 0.45);
-      const hop = phase < 0.45 ? 4 * p * (1 - p) : 0;
-      f.attractX = CAM_LEAD * UNIT;
+      const phase = (this.time % HOP_EVERY) / HOP_EVERY;
+      const p = Math.min(1, phase / HOP_AIR);
+      const hop = phase < HOP_AIR ? 4 * p * (1 - p) : 0;
+      f.attractX = ATTRACT_X;
       f.attractY = FLOOR_Y - BODY.cube.hh * UNIT - hop * 2.2 * UNIT;
-      f.attractRot = phase < 0.45 ? p * Math.PI : Math.PI;
+      f.attractLean = phase < HOP_AIR ? -0.18 * (1 - 2 * p) : 0;
       f.score = 0;
       f.dist = 0;
       f.stage = 0;
@@ -645,7 +660,7 @@ export class GameEngine {
       const x = sim.px + (sim.x - sim.px) * f.alpha;
       f.camX = x - CAM_LEAD;
       f.speed = sim.speed;
-      f.rot = this.rot;
+      f.tilt = this.tilt;
       f.score = totalScore(sim.x, sim.coins);
       f.dist = Math.max(0, sim.x - START_X);
       f.stage = stageAt(f.dist);

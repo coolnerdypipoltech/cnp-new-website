@@ -5,7 +5,7 @@ import OrbitImages from "../components/OrbitImages";
 import GoodreadsEmbed from "../components/GoodreadsEmbed";
 import BallRive from "../components/BallRive";
 import EmbedPopup from "../components/EmbedPopup";
-import YoutubePlaylist from "../components/YoutubePlaylist";
+import YoutubePlaylist, { isPlaylistUrl } from "../components/YoutubePlaylist";
 import { useViewport } from "../context/ViewportContext";
 import { useNavigate } from 'react-router-dom'
 import useBodyScrollLock from "../hooks/useBodyScrollLock";
@@ -46,10 +46,14 @@ const ORBIT_IMAGES = [
   },
 ];
 
-// "Watch List" popup: our YouTube playlist (embed/videoseries is YouTube's player for a whole playlist).
-// YoutubePlaylist lists its videos under the player, so changing the playlist here is all it takes.
-const YOUTUBE_EMBED =
-  "https://www.youtube.com/embed/videoseries?si=5-MK2h-cAOF9e06n&list=PLbAFXJC0J5GbfFf6WIaTQ_7ECy92C43Sg";
+// "Watch List" popup: what the TV plays. Changing this link is all it takes:
+//   one video  -> https://www.youtube.com/embed/VIDEO_ID  (just the player)
+//   a playlist -> https://www.youtube.com/embed/videoseries?list=PLAYLIST_ID  (player + list of its videos)
+// The playlist used before: list=PLbAFXJC0J5GbfFf6WIaTQ_7ECy92C43Sg
+const YOUTUBE_EMBED = "https://www.youtube.com/embed/17_HcR95YBc";
+const YOUTUBE_POPUP_CLASS = isPlaylistUrl(YOUTUBE_EMBED)
+  ? "embed-popup--youtube"
+  : "embed-popup--youtube embed-popup--youtube-single";
 
 const EMBED_IFRAME_STYLE = { borderRadius: "12px", display: "block" };
 
@@ -240,7 +244,7 @@ function Services() {
 
       {/* Watch List popup (orbit item 4, the TV) */}
       {youtubeOpen && (
-        <EmbedPopup label="Our Watch List on YouTube" className="embed-popup--youtube" onClose={closeYoutube}>
+        <EmbedPopup label="Our Watch List on YouTube" className={YOUTUBE_POPUP_CLASS} onClose={closeYoutube}>
           <YoutubePlaylist embedUrl={YOUTUBE_EMBED} title="Our Watch List on YouTube" />
         </EmbedPopup>
       )}

@@ -24,7 +24,7 @@ const STYLES = (color, size, hoverSize) => `
   .sc-cursor {
     position: fixed;
     top: 0; left: 0;
-    width: ${size}px; height: ${size}px;
+    width: calc(${size} * var(--px)); height: calc(${size} * var(--px));
     pointer-events: none;
     z-index: 9999;
     transform: translate(-50%, -50%);
@@ -39,8 +39,8 @@ const STYLES = (color, size, hoverSize) => `
     animation: sc-pulse 2.4s cubic-bezier(0.22,1,0.36,1) infinite;
   }
   .sc-cursor.is-hover {
-    width: ${hoverSize}px;
-    height: ${hoverSize}px;
+    width: calc(${hoverSize} * var(--px));
+    height: calc(${hoverSize} * var(--px));
   }
   .sc-cursor.is-hover svg { fill: #ffffff; }
   @keyframes sc-pulse {

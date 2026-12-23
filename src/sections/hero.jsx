@@ -1,13 +1,13 @@
 // ── HERO ──────────────────────────────────────────────────────────
-import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useEffect } from "react";
 import SplitText from "../components/SplitText";
+import HeroLogo from "../components/HeroLogo";
+import ScrollBadge from "../components/ScrollBadge";
 import { useViewport } from "../context/ViewportContext";
 
 function Hero() {
   const heroRef = useRef(null);
   const videoRef = useRef(null);
-  const logoRef = useRef(null);
-  const [logoVisible, setLogoVisible] = useState(false);
   const { isMobile } = useViewport();
 
   useEffect(() => {
@@ -19,24 +19,6 @@ function Hero() {
       console.warn("Autoplay bloqueado:", err);
     });
   }, [isMobile]); // Re-ejecuta si cambia la fuente del video
-
-  useEffect(() => {
-    const logo = logoRef.current;
-    if (!logo) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setLogoVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.2 }
-    );
-
-    observer.observe(logo);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <section
@@ -72,12 +54,7 @@ function Hero() {
       
 
       <div className="hero__content">
-        <img
-          ref={logoRef}
-          src={`${process.env.PUBLIC_URL}/assets/logo/CNP_Brand.png`}
-          alt="Nerdy People"
-          className={`hero__logo${logoVisible ? " hero__logo--visible" : ""}`}
-        />
+        <HeroLogo className="hero__logo" />
 
         
       </div>
@@ -85,6 +62,8 @@ function Hero() {
       <div className="hero__buttons">
 
       </div>
+
+      <ScrollBadge />
     </section>
   );
 }

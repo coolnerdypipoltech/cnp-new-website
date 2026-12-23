@@ -269,7 +269,7 @@ function Contacto() {
             
             <textarea
               className="field"
-              style={{height: "150px"}}
+              style={{height: "calc(150 * var(--px))"}}
               type="text"
               placeholder="What's the message you're trying to send?"
               aria-label="Say hi"
@@ -296,7 +296,7 @@ function Contacto() {
             alt="Nerdy People"
             loading="lazy"
           />
-                      <p className="contacto__note" style={{ fontSize: "12px", marginTop: "10px" }}>
+                      <p className="contacto__note" style={{ fontSize: "calc(12 * var(--px))", marginTop: "calc(10 * var(--px))" }}>
               THIS SITE WAS NOT VIBE CODED
             </p>
         </div>
@@ -314,9 +314,9 @@ function Contacto() {
                 <span
                   key={k}
                   style={{
-                    fontSize: "14px",
-                    marginTop: "8px",
-                    marginBottom: "8px",
+                    fontSize: "calc(14 * var(--px))",
+                    marginTop: "calc(8 * var(--px))",
+                    marginBottom: "calc(8 * var(--px))",
                     fontWeight: "500",
                   }}
                 >

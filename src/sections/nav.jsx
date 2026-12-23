@@ -1,6 +1,7 @@
 // ── NAV (logo only) ───────────────────────────────────────────────
 import React, { useState, useEffect, useRef } from 'react';
 import { CNP_SOCIAL } from "../data";
+import { getPxScale } from "../utils/pxScale";
 const SOCIAL_ICONS = {
   linkedin: {
     icon: (
@@ -58,13 +59,13 @@ function SocialBtn({ s }) {
         className={`social-btn${hovered ? " social-btn--hover" : ""}`}
         href={data.link || s.href}
         target="_blank"
-        style={{ width: "calc(30px * var(--fnav-s))", height: "calc(30px * var(--fnav-s))" }}
+        style={{ width: "calc(30 * var(--px) * var(--fnav-s))", height: "calc(30 * var(--px) * var(--fnav-s))" }}
         rel="noreferrer noopener"
         aria-label={data.label || s.label}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
-        <span className="social-btn__icon" style={{ width: "calc(14px * var(--fnav-s))", height: "calc(14px * var(--fnav-s))" }}>{data.icon}</span>
+        <span className="social-btn__icon" style={{ width: "calc(14 * var(--px) * var(--fnav-s))", height: "calc(14 * var(--px) * var(--fnav-s))" }}>{data.icon}</span>
       </a>
 
 
@@ -95,8 +96,12 @@ const NAV_SECTIONS = [
 
 // ── Floating menu: fixed in the top-right corner ──────────────────
 const FNAV_SCALE = 1;                  // 1 = original size; the whole menu is sized off this
-const FNAV_SIZE = 44 * FNAV_SCALE;     // button diameter in px
-const FNAV_MARGIN = 12;                // gap between the button and the screen edge
+const FNAV_BASE_SIZE = 44 * FNAV_SCALE; // button diameter in px (1080p design)
+const FNAV_BASE_MARGIN = 12;           // gap between the button and the screen edge (1080p design)
+// These are 1080p design px. On a bigger screen they grow with it (getPxScale, the JS twin of
+// var(--px)); the menu's CSS does the same, so the icon's maths keep matching what is drawn.
+const fnavSize = () => FNAV_BASE_SIZE * getPxScale();
+const fnavMargin = () => FNAV_BASE_MARGIN * getPxScale();
 
 function FloatingMenu() {
   const [open, setOpen] = useState(false);
@@ -134,7 +139,7 @@ function FloatingMenu() {
     <div
       className="fnav"
       ref={ref}
-      style={{ '--fnav-s': FNAV_SCALE, '--fnav-m': `${FNAV_MARGIN}px` }}
+      style={{ '--fnav-s': FNAV_SCALE, '--fnav-m': `calc(${FNAV_BASE_MARGIN} * var(--px))` }}
     >
       <div className={`fnav__menu${open ? ' fnav__menu--open' : ''}`}>
         {NAV_SECTIONS.map((s, i) => (
@@ -180,9 +185,11 @@ function FloatingMenu() {
 }
 
 // ── Draggable icon: just an image that can be parked on any screen edge ──
-const ICON_SIZE = 49;                  // px, native size of COOL_icon.svg
-const ICON_MARGIN = FNAV_MARGIN;       // gap kept between the icon and the screen edge
-const ICON_GAP = 10;                   // clearance kept between the icon and the menu button
+const ICON_BASE_SIZE = 49;             // px, native size of COOL_icon.svg (1080p design)
+const ICON_BASE_GAP = 10;              // clearance kept between the icon and the menu button (1080p design)
+const iconSize = () => ICON_BASE_SIZE * getPxScale();
+const iconMargin = () => fnavMargin(); // gap kept between the icon and the screen edge
+const iconGap = () => ICON_BASE_GAP * getPxScale();
 const ICON_DRAG_THRESHOLD = 5;         // px a press must move before it counts as a drag
 const ICON_STORAGE_KEY = "cnp:cool-icon-dock";
 
@@ -221,11 +228,13 @@ const getViewport = () => ({
 // Range the icon's top-left corner can take while docked.
 const getBounds = () => {
   const { w, h } = getViewport();
+  const margin = iconMargin();
+  const size = iconSize();
   return {
-    minX: ICON_MARGIN,
-    minY: ICON_MARGIN,
-    maxX: Math.max(ICON_MARGIN, w - ICON_SIZE - ICON_MARGIN),
-    maxY: Math.max(ICON_MARGIN, h - ICON_SIZE - ICON_MARGIN),
+    minX: margin,
+    minY: margin,
+    maxX: Math.max(margin, w - size - margin),
+    maxY: Math.max(margin, h - size - margin),
   };
 };
 
@@ -234,8 +243,8 @@ const getBounds = () => {
 // on the top edge it ends to the left of it.
 const edgeRange = (edge) => {
   const { minX, minY, maxX, maxY } = getBounds();
-  const belowButtonY = Math.min(maxY, minY + FNAV_SIZE + ICON_GAP);
-  const leftOfButtonX = Math.max(minX, maxX - FNAV_SIZE - ICON_GAP);
+  const belowButtonY = Math.min(maxY, minY + fnavSize() + iconGap());
+  const leftOfButtonX = Math.max(minX, maxX - fnavSize() - iconGap());
   switch (edge) {
     case "left":  return { fixed: minX, lo: minY, hi: maxY, vertical: true };
     case "right": return { fixed: maxX, lo: belowButtonY, hi: maxY, vertical: true };
@@ -523,7 +532,7 @@ function DraggableIcon() {
   return (
     <div
       className={`cool-icon${held ? ' cool-icon--held' : ''}${moving ? ' cool-icon--moving' : ''}`}
-      style={{ left: pos.x, top: pos.y, width: ICON_SIZE, height: ICON_SIZE }}
+      style={{ left: pos.x, top: pos.y, width: `calc(${ICON_BASE_SIZE} * var(--px))`, height: `calc(${ICON_BASE_SIZE} * var(--px))` }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
@@ -531,7 +540,7 @@ function DraggableIcon() {
     >
       {/* the round background is plain CSS so it can change colour; the SVG is just the logo */}
       <div className="cool-icon__body" style={tint ? { backgroundColor: tint } : undefined}>
-        <img src={tint ? `${process.env.PUBLIC_URL}/assets/logo/COOL_icon.svg` : `${process.env.PUBLIC_URL}/assets/logo/COOL_icon_FondoBlanco.svg`} style={{height: "30px", width: "auto"}} alt="" draggable={false} />
+        <img src={tint ? `${process.env.PUBLIC_URL}/assets/logo/COOL_icon.svg` : `${process.env.PUBLIC_URL}/assets/logo/COOL_icon_FondoBlanco.svg`} style={{height: "calc(30 * var(--px))", width: "auto"}} alt="" draggable={false} />
       </div>
     </div>
   );

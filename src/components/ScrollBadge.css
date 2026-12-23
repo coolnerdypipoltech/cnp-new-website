@@ -1,0 +1,65 @@
+/* "Scroll down" seal (ScrollBadge.jsx): bottom-left corner of the hero. */
+.scroll-badge {
+  position: absolute;
+  z-index: 3;
+  left: calc(20 * var(--px));
+  /* the hero is 100vh, but a phone's browser bar covers its end: stay inside what is seen (dvh) */
+  bottom: calc(20 * var(--px));
+  bottom: calc(100vh - 100dvh + 20 * var(--px));
+  width: calc(104 * var(--px));
+  height: calc(104 * var(--px));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.scroll-badge:focus-visible {
+  outline: calc(2 * var(--px)) solid var(--cnp-acid);
+  outline-offset: calc(4 * var(--px));
+}
+
+.scroll-badge__ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: scroll-badge-turn 16s linear infinite; /* one slow turn */
+}
+.scroll-badge__ring text {
+  fill: currentColor;
+  font-family: var(--font-body); /* the letter widths in ScrollBadge.jsx are this font's */
+  font-weight: 600;
+}
+
+.scroll-badge__sparkle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24%;
+  height: auto;
+  transform: translate(-50%, -50%);
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .scroll-badge:hover .scroll-badge__sparkle {
+    transform: translate(-50%, -50%) rotate(180deg) scale(1.15);
+  }
+}
+
+@keyframes scroll-badge-turn {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-badge__ring { animation: none; }
+}
+
+@media (max-width: 800px) {
+  .scroll-badge {
+    width: 90px;
+    height: 90px;
+  }
+}

@@ -35,7 +35,7 @@ const typing = (s) =>
  */
 function Overlay({ children, label, variant, corner }) {
   return (
-    <div className="dg-overlay" data-ui>
+    <div className={`dg-overlay dg-overlay--${variant}`} data-ui>
       {corner}
       <div
         className={`dg-panel dg-panel--${variant}`}
@@ -49,8 +49,11 @@ function Overlay({ children, label, variant, corner }) {
   );
 }
 
-/** Round icon button from the design (the arrow is baked into the svg). */
-export function IconButton({ icon, label, onClick, className = "", disabled = false }) {
+/**
+ * Round icon button from the design (the icon is baked into the svg; `children`
+ * are extra layers on it).
+ */
+export function IconButton({ icon, label, onClick, className = "", disabled = false, children }) {
   return (
     <button
       type="button"
@@ -61,17 +64,12 @@ export function IconButton({ icon, label, onClick, className = "", disabled = fa
       disabled={disabled}
     >
       <img src={asset(`game/${icon}.svg`)} alt="" draggable="false" />
+      {children}
     </button>
   );
 }
 
-const BackButton = ({ label, onClick }) => (
-  <div className="dg-corner">
-    <IconButton icon="back" label={label} onClick={onClick} />
-  </div>
-);
-
-/** Pill button. `tone` picks the colour from the design. */
+/** Outlined pill. `tone` picks the colour of its ring from the design. */
 function Button({ tone, children, onClick, disabled, autoFocus, armed = true, wide = false }) {
   return (
     <button
@@ -87,8 +85,9 @@ function Button({ tone, children, onClick, disabled, autoFocus, armed = true, wi
   );
 }
 
-const Coin = ({ small = false }) => (
-  <span className={`dg-coin${small ? " dg-coin--sm" : ""}`} aria-hidden="true" />
+/** The game's coin, the same picture as in the level and the HUD. */
+const Coin = () => (
+  <img className="dg-coin" src={`${process.env.PUBLIC_URL}/game/coin.webp`} alt="" draggable="false" />
 );
 
 /** One "LABEL: value" line of the result block. */
@@ -106,8 +105,8 @@ function Breakdown({ result, extra }) {
   if (!result) return null;
   return (
     <div className="dg-stats">
-      <Stat label="DISTANCE:" value={pad6(result.distanceScore)} />
-      {result.coins > 0 && <Stat label="COINS:" value={`${result.coins} × 10`} />}
+      <Stat label="DISTANCE:" value={result.distanceScore.toLocaleString("en-US")} />
+      {result.coins > 0 && <Stat label="COINS:" value={`${result.coins} X 10`} />}
       {extra}
     </div>
   );
@@ -115,58 +114,74 @@ function Breakdown({ result, extra }) {
 
 // ---------------------------------------------------------------------------
 
-export function TitleScreen({ leader, totalCoins, onPlay, onScores, onExit }) {
+export function TitleScreen({ leader, totalCoins, sound, onSound, onPlay, onScores, onExit }) {
+  // what sits on the screen around the card
   const corner = (
     <>
-      <BackButton label="Exit game" onClick={onExit} />
+      <div className="dg-corner">
+        <IconButton icon="back" label="Exit game" onClick={onExit} />
+        {/* one button: its picture says whether the sound is on */}
+        <IconButton
+          icon={sound ? "sound-circle" : "mute"}
+          className="dg-sound"
+          label={sound ? "Turn sound off" : "Turn sound on"}
+          onClick={() => onSound(!sound)}
+        >
+          {sound && <img className="dg-speaker" src={asset("game/speaker.svg")} alt="" draggable="false" />}
+        </IconButton>
+      </div>
       {totalCoins > 0 && (
         <p className="dg-wallet" title="Coins buy revives">
           <span>Coins</span>
           <b>
-            <Coin small />
+            <Coin />
             {Number(totalCoins).toLocaleString("en-US")}
           </b>
         </p>
       )}
+      <p className="dg-leader">
+        <span>First place: {leader ? leader.name : "- - - -"}</span>
+        <span>{pad6(leader ? leader.score : 0)}</span>
+      </p>
     </>
   );
   return (
     <Overlay label={GAME_TITLE} variant="title" corner={corner}>
       <img
         className="dg-logo"
-        src={asset("logo/CNP_Brand.png")}
+        src={asset("game/logo-cool.svg")}
         alt="Cool Nerdy People"
         draggable="false"
       />
       <p className="dg-lede">
         <b>Tap or Click </b> to boost, dodge obstacles, and beat your record.
       </p>
-      <Button tone="purple" onClick={onPlay} autoFocus>
-        play
+      <Button tone="lime" onClick={onPlay} autoFocus>
+        PLAY NOW!
       </Button>
-      <Button tone="acid" onClick={onScores}>
-        high score
+      <Button tone="pink" onClick={onScores}>
+        LEADERBOARD
       </Button>
-      <p className="dg-leader">
-        <span>
-          <span className="dg-caps">First place</span>: {leader ? leader.name : "- - - -"}
-        </span>
-        <span>{pad6(leader ? leader.score : 0)}</span>
-      </p>
     </Overlay>
   );
 }
 
-export function PauseScreen({ onResume, onMenu }) {
+export function PauseScreen({ onResume, onMenu, sound, onToggleSound, onExit }) {
   return (
     <Overlay label="Paused" variant="pause">
-      <h2 className="dg-h2">paused</h2>
+      <h2 className="dg-h2">PAUSED</h2>
       <div className="dg-stack">
         <Button tone="lime" onClick={onResume} autoFocus>
-          resume
+          CONTINUE
         </Button>
-        <Button tone="black" onClick={onMenu}>
-          quit to menu
+        <Button tone="pink" onClick={onMenu}>
+          MAIN MENU
+        </Button>
+        <Button tone="violet" onClick={onToggleSound}>
+          {sound ? "SOUND ON" : "SOUND OFF"}
+        </Button>
+        <Button tone="lilac" onClick={onExit}>
+          EXIT GAME
         </Button>
       </div>
     </Overlay>
@@ -208,17 +223,17 @@ export function ContinueScreen({ result, cost, wallet, onRevive, onEnd }) {
   return (
     <Overlay label="Continue?" variant="result">
       <div className="dg-hero">
-        <h2 className="dg-h2 dg-h2--acid">continue?</h2>
-        <p className="dg-score">{pad6(result.score)}</p>
+        <h2 className="dg-h2">CONTINUE?</h2>
+        <p className="dg-score">{result.score.toLocaleString("en-US")}</p>
       </div>
       <div className="dg-stats">
-        <Stat label="STAGE" value={result.stage + 1} />
+        <Stat label="STAGE:" value={result.stage + 1} />
         {used > 0 && <Stat label="REVIVES USED:" value={used} />}
         <Stat
           label="IN YOUR WALLET:"
           value={
             <>
-              <Coin small />
+              <Coin />
               {wallet}
             </>
           }
@@ -226,12 +241,12 @@ export function ContinueScreen({ result, cost, wallet, onRevive, onEnd }) {
       </div>
       <div className="dg-stack">
         <Button tone="lime" onClick={() => armed && onRevive()} armed={armed}>
-          revive
-          <Coin small />
+          REVIVE
+          <Coin />
           {cost}
         </Button>
-        <Button tone="purple" onClick={() => armed && onEnd()} armed={armed}>
-          end run
+        <Button tone="pink" onClick={() => armed && onEnd()} armed={armed}>
+          END RUN
         </Button>
       </div>
     </Overlay>
@@ -251,32 +266,32 @@ export function GameOverScreen({
   return (
     <Overlay label="Game over" variant="result">
       <div className="dg-hero">
-        <h2 className="dg-h2 dg-h2--bad">game over</h2>
-        <p className="dg-score">{pad6(result.score)}</p>
+        <h2 className="dg-h2 dg-h2--bad">GAME OVER</h2>
+        <p className="dg-score">{result.score.toLocaleString("en-US")}</p>
       </div>
       <Breakdown
         result={result}
         extra={
           <>
-            <Stat label="STAGE" value={result.stage + 1} />
-            <Stat label="BEST:" value={pad6(best)} hl />
+            <Stat label="STAGE:" value={result.stage + 1} />
+            <Stat label="BEST:" value={best.toLocaleString("en-US")} hl />
           </>
         }
       />
       <p className="dg-note">
-        <Coin small />
+        <Coin />
         {Number(totalCoins).toLocaleString("en-US")} in your wallet
         {reviveCost > totalCoins ? ` · a revive costs ${reviveCost}` : ""}
       </p>
       <div className="dg-row-btns">
         <Button tone="lime" onClick={onRetry} autoFocus>
-          retry
+          RETRY
         </Button>
-        <Button tone="purple" onClick={onScores}>
-          high score
+        <Button tone="pink" onClick={onScores}>
+          HIGH SCORE
         </Button>
-        <Button tone="pink" onClick={onMenu}>
-          menu
+        <Button tone="lilac" onClick={onMenu}>
+          MENU
         </Button>
       </div>
     </Overlay>
@@ -286,7 +301,7 @@ export function GameOverScreen({
 // ---------------------------------------------------------------------------
 
 /** Arcade-style "enter your name" panel. A hidden real <input> does the typing. */
-export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry }) {
+export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry, onExit }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
@@ -304,11 +319,11 @@ export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry }) {
     await onSubmit(name);
   };
 
-  // "retry" keeps a typed name (nobody types one to throw it away), then goes again
-  const retry = async () => {
+  // "play again" and "exit game" keep a typed name (nobody types one to throw it away)
+  const leave = async (go) => {
     if (busy) return;
     setBusy(true);
-    await onRetry(valid ? name : "");
+    await go(valid ? name : "");
   };
 
   return (
@@ -316,18 +331,21 @@ export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry }) {
       <div className="dg-hero">
         <div className="dg-headline">
           <img className="dg-sparkle" src={asset("game/sparkle.svg")} alt="" draggable="false" />
-          <h2 className="dg-h2 dg-h2--acid">New high score</h2>
+          <h2 className="dg-h2">New high score</h2>
           <img className="dg-sparkle" src={asset("game/sparkle.svg")} alt="" draggable="false" />
         </div>
-        <p className="dg-score dg-score--xl">{pad6(score)}</p>
+        <p className="dg-score">{score.toLocaleString("en-US")}</p>
       </div>
-      <Breakdown
-        result={result}
-        extra={rank ? <Stat label="YOU ARE" value={ordinal(rank)} hl /> : null}
-      />
+      {result && (
+        <div className="dg-stats">
+          <Stat label="DISTANCE:" value={result.distanceScore.toLocaleString("en-US")} />
+          {result.coins > 0 && <Stat label="COINS:" value={`${result.coins} X 10`} />}
+          {rank && <Stat label="YOUR RANK:" value={ordinal(rank)} hl />}
+        </div>
+      )}
       <div className="dg-field">
         <label className="dg-label" htmlFor="dg-name">
-          ENTER YOUR NAME
+          PLAYER NAME
         </label>
         <div className="dg-slots" onClick={() => inputRef.current?.focus()}>
           {Array.from({ length: NAME_MAX }, (_, i) => (
@@ -363,13 +381,13 @@ export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry }) {
       </div>
       <div className="dg-row-btns">
         <Button tone="lime" onClick={submit} disabled={!valid || busy}>
-          save score
+          SAVE
         </Button>
-        <Button tone="purple" onClick={onSkip} disabled={busy}>
-          skip
+        <Button tone="pink" onClick={() => leave(onRetry)} disabled={busy}>
+          PLAY AGAIN
         </Button>
-        <Button tone="pink" onClick={retry} disabled={busy}>
-          retry
+        <Button tone="lilac" onClick={() => leave(onExit)} disabled={busy}>
+          EXIT GAME
         </Button>
       </div>
     </Overlay>
@@ -442,19 +460,20 @@ function ScoreTable({ rows, highlightId }) {
 export function ScoresScreen({ entries, highlightId, fromRun, onPlay, onBack }) {
   const rows = Array.from({ length: Math.max(MAX_ENTRIES, entries.length) }, (_, i) => entries[i] || null);
   return (
-    <Overlay
-      label="High scores"
-      variant="scores"
-      corner={<BackButton label={fromRun ? "Back to menu" : "Back"} onClick={onBack} />}
-    >
-      <h2 className="dg-h1">high scores</h2>
+    <Overlay label="High scores" variant="scores">
+      <div>
+        <h2 className="dg-h2">LEADERBOARD</h2>
+        <p className="dg-sub">
+          Can you claim the <b>#1 SPOT</b>?
+        </p>
+      </div>
       <ScoreTable rows={rows} highlightId={highlightId} />
       <div className="dg-row-btns">
         <Button tone="lime" onClick={onPlay} autoFocus wide>
-          {fromRun ? "play again" : "play"}
+          {fromRun ? "PLAY AGAIN" : "PLAY NOW!"}
         </Button>
-        <Button tone="dark" onClick={onBack} wide>
-          {fromRun ? "menu" : "back"}
+        <Button tone="pink" onClick={onBack} wide>
+          MAIN MENU
         </Button>
       </div>
     </Overlay>

@@ -20,7 +20,7 @@ function HeroWordHeadline({ text, activeWordIndex, direction }) {
       threshold={0.1}
       rootMargin="-60px"
       textAlign="left"
-      style={{ color: "#ffffff", maxWidth: "1000px", minWidth: "300px" }}
+      style={{ color: "#ffffff", maxWidth: "calc(1000 * var(--px))", minWidth: "calc(300 * var(--px))" }}
     />
   );
 }

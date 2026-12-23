@@ -1,6 +1,7 @@
 // ── DROPS — editorial merch statement with interactive gallery ────
 import React, { useState, useEffect } from "react";
 import { useViewport } from "../context/ViewportContext";
+import { usePxScale } from "../utils/pxScale";
 // The left side is a horizontal gallery. Each object (and the cap) is a
 // distinct gallery image; clicking an object scrolls the strip to it,
 // with the neighbouring image peeking in from the left.
@@ -83,6 +84,7 @@ function Drops() {
   );
   const go = (i) => setActive(((i % n) + n) % n);
   const { isMobile } = useViewport();
+  const px = usePxScale(); // 1 up to 1080p, grows on bigger screens (CSS: var(--px))
   useEffect(() => {
     const on = () => setVw(window.innerWidth);
     window.addEventListener("resize", on);
@@ -93,9 +95,9 @@ function Drops() {
   const mobile = vw <= 1000;
   const fw = mobile
     ? Math.min(Math.round(vw * 0.87), 336)
-    : Math.max(291, Math.min(465, Math.round(vw * 0.378)));
-  const gap = 16;
-  const peek = mobile ? 28 : Math.max(46, Math.min(86, Math.round(vw * 0.06)));
+    : Math.max(291, Math.min(Math.round(465 * px), Math.round(vw * 0.378)));
+  const gap = Math.round(16 * px);
+  const peek = mobile ? 28 : Math.max(46, Math.min(Math.round(86 * px), Math.round(vw * 0.06)));
   const h = Math.round(fw * 1.324);
 
   // prepend a clone of the LAST item so there is always something peeking
@@ -166,7 +168,7 @@ function Drops() {
                     )}
                     <span
                       className="drops__pill horizon"
-                      style={{ bottom: it.kind === "video" ? "25px" : "20px" }}
+                      style={{ bottom: it.kind === "video" ? "calc(25 * var(--px))" : "calc(20 * var(--px))" }}
                     >
                       {it.pill}
                     </span>

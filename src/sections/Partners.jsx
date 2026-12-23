@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import './Partners.css';
+import { getPxScale } from '../utils/pxScale';
 
-const BASE_SPEED = 60; // px/s at normal speed
+const BASE_SPEED = 60; // px/s at normal speed on a 1080p screen (grows with the logos on bigger ones)
 const SMOOTH_TAU = 0.35; // seconds — controls how quickly it eases
 
 function Partners() {
@@ -39,7 +40,7 @@ function Partners() {
       const dt = Math.min((timestamp - lastTimestampRef.current) / 1000, 0.1);
       lastTimestampRef.current = timestamp;
 
-      const target = hoveredRef.current ? 0 : BASE_SPEED;
+      const target = hoveredRef.current ? 0 : BASE_SPEED * getPxScale();
       const factor = 1 - Math.exp(-dt / SMOOTH_TAU);
       velocityRef.current += (target - velocityRef.current) * factor;
 

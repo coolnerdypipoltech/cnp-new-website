@@ -359,6 +359,7 @@ export class World {
     this.recent = [];
     this.lastDef = null; // last cube pattern placed (null after a portal)
     this.lastCenter = 1.5; // height of the last flying corridor's centre
+    this.flying = false; // inside a flying section right now
     this.stats = {}; // pattern -> times used (handy for tests / tuning)
     this._gid = 0; // id of the coin group being placed (see newGroup)
     this._gkind = "easy";
@@ -422,7 +423,9 @@ export class World {
     return this._add({ t: "spike", x, y, w: 1, h: 1, dir });
   }
   block(x, y, w, h) {
-    return this._add({ t: "block", x, y, w, h });
+    // `fly` only matters to the picture: the renderer puts the pillars and cave
+    // walls of flying sections behind the floor and the ceiling
+    return this._add({ t: "block", x, y, w, h, fly: this.flying });
   }
   pad(x) {
     return this._add({ t: "pad", x, y: 0, w: 1, h: 0.25 });
@@ -625,6 +628,7 @@ export class World {
     let x = this.cursor + Math.max(9, 0.75 * speedAt(this.cursor));
     this.portal(x, { mode: modes[0] });
     x += 17;
+    this.flying = true;
     this.lastCenter = 1.5; // the cube enters from the ground
     for (let mi = 0; mi < modes.length; mi++) {
       const mode = modes[mi];
@@ -658,6 +662,7 @@ export class World {
     }
     this.portal(x, { mode: "cube" });
     x += 16;
+    this.flying = false;
     this.flyIndex++;
     this.lastDef = null;
     this.cursor = x;

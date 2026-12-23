@@ -1,0 +1,22 @@
+/* The hero logo in pieces (HeroLogo.jsx). The box keeps the shape of the logo art, so it takes
+   exactly the room the single image took; its size comes from .hero__logo (Intro.css). */
+.brandmark {
+  position: relative;
+  aspect-ratio: 3712 / 1222;
+  opacity: 0; /* until the opening is set up */
+}
+.brandmark.is-ready {
+  opacity: 1;
+}
+.brandmark__piece {
+  position: absolute;
+  display: block;
+  background-repeat: no-repeat;
+  will-change: transform, opacity;
+}
+.brandmark__piece svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}

@@ -7,7 +7,8 @@
 //
 // The iframe is sandboxed WITHOUT allow-same-origin: the third-party script gets a throwaway origin and
 // can not read anything from the site (cookies, storage, DOM). Links open in a new tab.
-import React from "react";
+import React, { useMemo } from "react";
+import { usePxScale } from "../utils/pxScale";
 
 const WIDGET_ID = "1797011620";
 const PROFILE_URL = "https://www.goodreads.com/coolnerdypeople";
@@ -22,21 +23,23 @@ const WIDGET_SRC =
 
 const S = `_${WIDGET_ID}`; // every class the widget emits ends with its id
 
-const DOC = `<!DOCTYPE html>
+// `px` is the page's design pixel (1 on a 1080p screen, 2 on 4K), see src/utils/pxScale.js
+const buildDoc = (px) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_blank">
 <style>
+  :root { --px: ${px}px; }   /* this document is separate: it gets the same design-pixel as the page */
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* no font boosting on phones */
   html, body { margin: 0; }
   body {
-    padding: clamp(12px, 3vw, 18px) clamp(14px, 4vw, 28px);
+    padding: clamp(12 * var(--px), 3vw, 18 * var(--px)) clamp(14 * var(--px), 4vw, 28 * var(--px));
     background: #f4f1ea;            /* Goodreads' own cream, so its logo and stars sit right on it */
     color: #382110;
-    font: 15px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font: calc(15 * var(--px))/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   a { color: inherit; }
@@ -45,10 +48,10 @@ const DOC = `<!DOCTYPE html>
 
   .gr_custom_container${S} { margin: 0 auto; }
   .gr_custom_header${S} {
-    margin: 0 0 4px;
-    padding: 0 40px 12px 0;         /* room for the popup's X, which sits over this corner */
-    border-bottom: 2px solid #382110;
-    font-size: clamp(15px, 2.4vw, 19px);
+    margin: 0 0 calc(4 * var(--px));
+    padding: 0 calc(40 * var(--px)) calc(12 * var(--px)) 0;         /* room for the popup's X, which sits over this corner */
+    border-bottom: calc(2 * var(--px)) solid #382110;
+    font-size: clamp(15 * var(--px), 2.4vw, 19 * var(--px));
     line-height: 1.25;
     font-weight: 700;
     letter-spacing: 0.01em;
@@ -56,24 +59,26 @@ const DOC = `<!DOCTYPE html>
   .gr_custom_header${S} a { text-decoration: none; }
   .gr_custom_each_container${S} {
     display: flow-root;             /* contains the floated cover + stars */
-    padding: 10px 0;
-    border-bottom: 1px solid #d6d0c4;
+    padding: calc(10 * var(--px)) 0;
+    border-bottom: calc(1 * var(--px)) solid #d6d0c4;
   }
   .gr_custom_book_container${S} {
     float: left;
-    width: 50px;
-    margin-right: 14px;
+    width: calc(50 * var(--px));
+    margin-right: calc(14 * var(--px));
     overflow: hidden;
-    border-radius: 3px;
-    box-shadow: 0 1px 4px rgba(56, 33, 16, 0.25);
+    border-radius: calc(3 * var(--px));
+    box-shadow: 0 calc(1 * var(--px)) calc(4 * var(--px)) rgba(56, 33, 16, 0.25);
   }
-  .gr_custom_book_container${S} img { display: block; width: 50px; height: auto; }
-  .gr_custom_rating${S} { float: right; margin: 2px 0 6px 10px; line-height: 0; }
-  .gr_custom_title${S} { font-size: 16px; font-weight: 700; line-height: 1.25; }
+  .gr_custom_book_container${S} img { display: block; width: calc(50 * var(--px)); height: auto; }
+  .gr_custom_rating${S} { float: right; margin: calc(2 * var(--px)) 0 calc(6 * var(--px)) calc(10 * var(--px)); line-height: 0; }
+  .gr_custom_title${S} { font-size: calc(16 * var(--px)); font-weight: 700; line-height: 1.25; }
   .gr_custom_title${S} a { text-decoration: none; }
-  .gr_custom_author${S} { margin-top: 3px; font-size: 13px; opacity: 0.85; }
-  .gr_custom_tags${S} { margin-top: 3px; font-size: 12px; color: #7a6a5a; }
-  .gr_custom_container${S} center { display: block; padding-top: 10px; }
+  .gr_custom_author${S} { margin-top: calc(3 * var(--px)); font-size: calc(13 * var(--px)); opacity: 0.85; }
+  .gr_custom_tags${S} { margin-top: calc(3 * var(--px)); font-size: calc(12 * var(--px)); color: #7a6a5a; }
+  .gr_custom_container${S} center { display: block; padding-top: calc(10 * var(--px)); }
+  /* the stars and the Goodreads logo are images with a size of their own: they follow the page's scale too */
+  .gr_custom_rating${S} img, .gr_custom_container${S} center img { zoom: ${px}; }
   .fallback { margin: 0; text-align: center; }
 </style>
 </head>
@@ -86,10 +91,13 @@ const DOC = `<!DOCTYPE html>
 </html>`;
 
 function GoodreadsEmbed({ style, ...rest }) {
+  // rebuilt in steps of 0.05, so dragging the window edge does not reload the widget on every pixel
+  const px = Math.round(usePxScale() * 20) / 20;
+  const doc = useMemo(() => buildDoc(px), [px]);
   return (
     <iframe
       title="Cool Nerdy People's bookshelf on Goodreads"
-      srcDoc={DOC}
+      srcDoc={doc}
       sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       frameBorder="0"

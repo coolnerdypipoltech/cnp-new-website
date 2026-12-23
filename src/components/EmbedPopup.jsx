@@ -24,7 +24,7 @@ function EmbedPopup({ label, width, height, className, onClose, children, isSpot
           className={`modal__close modal__close--frame${isSpotify ? " spotifyHelper" : ""}`}
           onClick={onClose}
           aria-label="Cerrar"
-          style={{background: isSpotify && "#1f1f1f", top: isGoodReads && "10px", width: isGoodReads && "35px", height: isGoodReads && "35px"}}
+          style={{background: isSpotify && "#1f1f1f", top: isGoodReads && "calc(10 * var(--px))", width: isGoodReads && "calc(35 * var(--px))", height: isGoodReads && "calc(35 * var(--px))"}}
         >
           <img src={`${process.env.PUBLIC_URL}/assets/icons/close_24dp.svg`} alt="" />
         </button>

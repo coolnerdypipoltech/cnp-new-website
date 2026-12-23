@@ -22,8 +22,15 @@ const isTypingTarget = (t) =>
 const isButtonTarget = (t) => t && (t.tagName === "BUTTON" || t.tagName === "A");
 /** Phases where the canvas HUD (score, stage, best) is on screen, so the pause button sits next to it. */
 const HUD_PHASES = new Set(["playing", "paused", "dying", "continue", "gameover", "entry"]);
-/** Phases with a panel over the game: the scene is dimmed behind it. */
-const PANEL_PHASES = new Set(["menu", "paused", "continue", "gameover", "entry", "scores"]);
+/** The player's sound choice (music and effects), kept between visits. */
+const SOUND_KEY = "cnp-dash-sound";
+const readSound = () => {
+  try {
+    return window.localStorage.getItem(SOUND_KEY) !== "off";
+  } catch {
+    return true; // storage blocked
+  }
+};
 
 /**
  * Endless runner (Geometry Dash style) rendered on a canvas.
@@ -57,6 +64,7 @@ export default function DinoGame() {
   scoresFromRunRef.current = scoresFromRun;
   const [portrait, setPortrait] = useState(false);
   const [rotateDismissed, setRotateDismissed] = useState(false);
+  const [sound, setSound] = useState(readSound);
   const [touch] = useState(
     () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches,
   );
@@ -71,6 +79,7 @@ export default function DinoGame() {
 
     const engine = new GameEngine(canvas, {
       touch,
+      sound: readSound(),
       reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       onState: (s) => {
         if (!alive) return;
@@ -145,9 +154,12 @@ export default function DinoGame() {
   }, [touch]);
 
   useEffect(() => {
-    engineRef.current?.setDim(PANEL_PHASES.has(phase));
     engineRef.current?.setHud(phase !== "scores");
   }, [phase]);
+
+  useEffect(() => {
+    engineRef.current?.setSound(sound);
+  }, [sound]);
 
   // ---- portrait phones: suggest rotating -----------------------------------
   useEffect(() => {
@@ -179,6 +191,15 @@ export default function DinoGame() {
 
   const exit = useCallback(() => navigate("/"), [navigate]);
 
+  const chooseSound = useCallback((on) => {
+    setSound(on);
+    try {
+      window.localStorage.setItem(SOUND_KEY, on ? "on" : "off");
+    } catch {
+      // storage blocked: the choice lasts for this visit
+    }
+  }, []);
+
   const openScores = useCallback(
     async (fromRun) => {
       await refreshScores();
@@ -202,17 +223,29 @@ export default function DinoGame() {
 
   const skipEntry = useCallback(() => setPhase("gameover"), []);
 
-  // "retry" on the name panel: a name that was typed is saved first, then straight into a new run
+  // "play again" / "exit game" on the name panel: a name that was typed is saved first
+  const saveTyped = useCallback(
+    async (name) => {
+      if (!name) return;
+      const { entries: top } = await leaderboard.submit(name, result.score);
+      setEntries(top);
+      engineRef.current?.setBest(top[0]?.score ?? 0);
+    },
+    [result],
+  );
   const retryEntry = useCallback(
     async (name) => {
-      if (name) {
-        const { entries: top } = await leaderboard.submit(name, result.score);
-        setEntries(top);
-        engineRef.current?.setBest(top[0]?.score ?? 0);
-      }
+      await saveTyped(name);
       play();
     },
-    [result, play],
+    [saveTyped, play],
+  );
+  const exitEntry = useCallback(
+    async (name) => {
+      await saveTyped(name);
+      exit();
+    },
+    [saveTyped, exit],
   );
 
   // ---- "continue?": spend coins to come back where you crashed ---------------
@@ -357,13 +390,21 @@ export default function DinoGame() {
           <TitleScreen
             leader={entries[0]}
             totalCoins={totalCoins}
+            sound={sound}
+            onSound={chooseSound}
             onPlay={play}
             onScores={() => openScores(false)}
             onExit={exit}
           />
         )}
         {phase === "paused" && (
-          <PauseScreen onResume={() => engineRef.current?.resume()} onMenu={toMenu} />
+          <PauseScreen
+            onResume={() => engineRef.current?.resume()}
+            onMenu={toMenu}
+            sound={sound}
+            onToggleSound={() => chooseSound(!sound)}
+            onExit={exit}
+          />
         )}
         {phase === "continue" && result && (
           <ContinueScreen
@@ -393,6 +434,7 @@ export default function DinoGame() {
             onSubmit={submitName}
             onSkip={skipEntry}
             onRetry={retryEntry}
+            onExit={exitEntry}
           />
         )}
         {phase === "scores" && (

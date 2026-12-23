@@ -238,7 +238,7 @@ function ProjectModal({ project, onClose }) {
       className="modal__close modal__close--frame"
       onClick={() => setActivePanel(null)}
       aria-label="Cerrar"
-      style={{marginTop: "6px"}}
+      style={{marginTop: "calc(6 * var(--px))"}}
     >
       <img src={`${process.env.PUBLIC_URL}/assets/icons/close_24dp.svg`} alt="" />
     </button>}
@@ -259,19 +259,19 @@ function ProjectModal({ project, onClose }) {
           justifyContent: "space-between",
           position: "absolute",
           width: "90%",
-          top: "calc(5dvh - 18px)",
+          top: "calc(5dvh - 18 * var(--px))",
           
         }}
       >
-        <div style={{ display: "flex", flexDirection: "row", marginTop: "40px", gap: "12px" }}>
+        <div style={{ display: "flex", flexDirection: "row", marginTop: "calc(40 * var(--px))", gap: "calc(12 * var(--px))" }}>
           {mediaCount > 1 && (
             <>
               <button
                 className="player__buttons "
                 style={{
                   background: "#00000050",
-                  width: "50px",
-                  left: "14px",
+                  width: "calc(50 * var(--px))",
+                  left: "calc(14 * var(--px))",
                   
                   zIndex: playerButtonsZIndex,
                 }}
@@ -285,7 +285,7 @@ function ProjectModal({ project, onClose }) {
                 <img
                   src={`${process.env.PUBLIC_URL}/assets/icons/arrow_back_white.svg`}
                   alt="Anterior"
-                  style={{ width: "32px", height: "32px" }}
+                  style={{ width: "calc(32 * var(--px))", height: "calc(32 * var(--px))" }}
                   loading="lazy"
                 />
               </button>
@@ -293,8 +293,8 @@ function ProjectModal({ project, onClose }) {
                 className="player__buttons"
                 style={{
                   background: "#00000050",
-                  width: "50px",
-                  right: "14px",
+                  width: "calc(50 * var(--px))",
+                  right: "calc(14 * var(--px))",
                   zIndex: playerButtonsZIndex,
                 }}
                 onClick={(e) => {
@@ -304,7 +304,7 @@ function ProjectModal({ project, onClose }) {
                 <img
                   src={`${process.env.PUBLIC_URL}/assets/icons/arrow_back_white.svg`}
                   alt="Siguiente"
-                  style={{ width: "32px", height: "32px", scale: "-1" }}
+                  style={{ width: "calc(32 * var(--px))", height: "calc(32 * var(--px))", scale: "-1" }}
                   loading="lazy"
                 />
               </button>
