@@ -52,6 +52,7 @@ export default function DinoGame() {
   phaseRef.current = phase;
 
   const [entries, setEntries] = useState([]);
+  const [boardDown, setBoardDown] = useState(false); // the last load of the leaderboard failed
   const [result, setResult] = useState(null);
   const resultRef = useRef(null);
   const finishRef = useRef(null); // "the run is really over": leaderboard check, then entry / game over
@@ -70,6 +71,20 @@ export default function DinoGame() {
   );
 
   const best = entries.length ? entries[0].score : 0;
+
+  // the board lives on a server: null when it can't be read (what we had stays)
+  const loadTop = useCallback(async () => {
+    try {
+      const top = await leaderboard.getTop();
+      setBoardDown(false);
+      setEntries(top);
+      engineRef.current?.setBest(top[0]?.score ?? 0);
+      return top;
+    } catch {
+      setBoardDown(true);
+      return null;
+    }
+  }, []);
 
   // ---- engine lifecycle ----------------------------------------------------
   useEffect(() => {
@@ -112,13 +127,13 @@ export default function DinoGame() {
     engineRef.current = engine;
 
     async function finish(res) {
-      const top = await leaderboard.getTop();
+      const [top, qualifies] = await Promise.all([
+        loadTop(),
+        leaderboard.qualifies(res.score).catch(() => false),
+      ]);
       if (!alive) return;
-      setEntries(top);
-      engine.setBest(top[0]?.score ?? 0);
-      const qualifies = await leaderboard.qualifies(res.score);
-      if (!alive) return;
-      setPhase(qualifies ? "entry" : "gameover");
+      // without a leaderboard there is nowhere to save a name: plain game over
+      setPhase(top && qualifies ? "entry" : "gameover");
     }
     finishRef.current = finish;
 
@@ -134,11 +149,7 @@ export default function DinoGame() {
     const ro = new ResizeObserver(fit);
     ro.observe(stage);
 
-    leaderboard.getTop().then((top) => {
-      if (!alive) return;
-      setEntries(top);
-      engine.setBest(top[0]?.score ?? 0);
-    });
+    loadTop();
     stats.getTotalCoins().then((n) => {
       if (!alive) return;
       setTotalCoins(n);
@@ -151,7 +162,7 @@ export default function DinoGame() {
       engine.destroy();
       engineRef.current = null;
     };
-  }, [touch]);
+  }, [touch, loadTop]);
 
   useEffect(() => {
     engineRef.current?.setHud(phase !== "scores");
@@ -172,13 +183,6 @@ export default function DinoGame() {
   }, []);
 
   // ---- actions -------------------------------------------------------------
-  const refreshScores = useCallback(async () => {
-    const top = await leaderboard.getTop();
-    setEntries(top);
-    engineRef.current?.setBest(top[0]?.score ?? 0);
-    return top;
-  }, []);
-
   const play = useCallback(() => {
     document.activeElement?.blur?.();
     engineRef.current?.start();
@@ -200,18 +204,21 @@ export default function DinoGame() {
     }
   }, []);
 
+  // show the table at once, with what we have, and refresh it underneath
   const openScores = useCallback(
-    async (fromRun) => {
-      await refreshScores();
+    (fromRun) => {
       setScoresFromRun(fromRun);
       setPhase("scores");
+      loadTop();
     },
-    [refreshScores],
+    [loadTop],
   );
 
+  // these two let a failed save throw: the name panel shows it and stays
   const submitName = useCallback(
     async (name) => {
       const { entry, entries: top } = await leaderboard.submit(name, result.score);
+      setBoardDown(false);
       setEntries(top);
       setSavedId(entry.id);
       engineRef.current?.setBest(top[0]?.score ?? 0);
@@ -418,6 +425,7 @@ export default function DinoGame() {
         {phase === "gameover" && result && (
           <GameOverScreen
             result={result}
+            offline={boardDown}
             best={best}
             totalCoins={totalCoins}
             reviveCost={reviveCost(0)}
@@ -440,6 +448,7 @@ export default function DinoGame() {
         {phase === "scores" && (
           <ScoresScreen
             entries={entries}
+            offline={boardDown}
             highlightId={savedId}
             fromRun={scoresFromRun}
             onPlay={play}

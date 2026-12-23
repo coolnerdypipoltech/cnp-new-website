@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createLeaderboard,
+  MAX_SCORE,
   sanitizeName,
   ValidationError,
 } from "../src/leaderboard.js";
@@ -22,9 +23,9 @@ test("orders by score, best first, with its rank", () => {
   lb.addScore("A", 500);
   lb.addScore("C", 100);
   assert.deepEqual(lb.getLeaderboard(), [
-    { rank: 1, name: "A", score: 500 },
-    { rank: 2, name: "B", score: 200 },
-    { rank: 3, name: "C", score: 100 },
+    { rank: 1, id: 2, name: "A", score: 500 },
+    { rank: 2, id: 1, name: "B", score: 200 },
+    { rank: 3, id: 3, name: "C", score: 100 },
   ]);
 });
 
@@ -35,7 +36,7 @@ test("addScore reports the place it landed in", () => {
   const mid = lb.addScore("C", 300);
   assert.equal(mid.added, true);
   assert.equal(mid.rank, 2);
-  assert.deepEqual(mid.entry, { rank: 2, name: "C", score: 300 });
+  assert.deepEqual(mid.entry, { rank: 2, id: 3, name: "C", score: 300 });
   assert.deepEqual(names(lb), ["A", "C", "B"]);
 });
 
@@ -124,6 +125,17 @@ test("rejects invalid scores", () => {
   assert.deepEqual(lb.getLeaderboard(), []);
 });
 
+test("rejects scores above the cap", () => {
+  const lb = createLeaderboard();
+  assert.equal(lb.addScore("TOP", MAX_SCORE).added, true);
+  assert.throws(() => lb.addScore("HACK", MAX_SCORE + 1), ValidationError);
+  assert.deepEqual(names(lb), ["TOP"]);
+
+  const custom = createLeaderboard({ maxScore: 100 });
+  assert.throws(() => custom.addScore("A", 101), ValidationError);
+  assert.equal(custom.addScore("A", 100).added, true);
+});
+
 test("scores survive closing and reopening the database", () => {
   const dir = mkdtempSync(join(tmpdir(), "lb-"));
   const file = join(dir, "nested", "lb.db");
@@ -134,7 +146,7 @@ test("scores survive closing and reopening the database", () => {
 
     const second = createLeaderboard({ file });
     assert.deepEqual(second.getLeaderboard(), [
-      { rank: 1, name: "SAVED", score: 123 },
+      { rank: 1, id: 1, name: "SAVED", score: 123 },
     ]);
     second.close();
   } finally {

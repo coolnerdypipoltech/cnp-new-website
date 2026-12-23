@@ -7,9 +7,10 @@
  *   qualifies(score)         -> Promise<boolean>        (would it make the board?)
  *   submit(name, score)      -> Promise<{ entry, rank, entries }>
  *
- * Today it is backed by localStorage. When the scores move to a server, write
- * another factory with the same three methods (fetch / POST) and change the
- * default export at the bottom — nothing else in the game has to change.
+ * The game uses the shared board kept by the server in `backend/`
+ * (createRemoteLeaderboard). Its methods reject when the server can't be
+ * reached or refuses, so callers have to handle that. createLocalLeaderboard is
+ * the same interface on localStorage, for running without a server.
  */
 
 import { pickStorage } from "./storage.js";
@@ -110,5 +111,80 @@ export function createLocalLeaderboard({
   };
 }
 
-const leaderboard = createLocalLeaderboard();
+/** Same origin as the game: the web server forwards it to the backend. */
+export const API_URL = "/api/leaderboard";
+const TIMEOUT_MS = 5000;
+
+export function createRemoteLeaderboard({
+  url = API_URL,
+  fetchImpl = (...args) => window.fetch(...args),
+  maxEntries = MAX_ENTRIES,
+  timeoutMs = TIMEOUT_MS,
+} = {}) {
+  /** GET (no options) or POST. Errors carry the HTTP `status` when there is one. */
+  async function request(options) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(url, { ...options, signal: abort.signal });
+      if (!res.ok) {
+        const error = new Error(`leaderboard: HTTP ${res.status}`);
+        error.status = res.status;
+        throw error;
+      }
+      const data = await res.json();
+      if (!Array.isArray(data?.leaderboard)) {
+        throw new Error("leaderboard: unexpected answer");
+      }
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const toEntries = (rows) =>
+    rows
+      .filter(isEntry)
+      .slice(0, maxEntries)
+      .map((e) => ({
+        id: String(e.id),
+        name: sanitizeName(e.name) || "???",
+        score: e.score,
+      }));
+
+  async function getTop(limit = maxEntries) {
+    const { leaderboard: rows } = await request();
+    return toEntries(rows).slice(0, limit);
+  }
+
+  return {
+    getTop,
+
+    async qualifies(score) {
+      if (!(score > 0)) return false;
+      const entries = await getTop();
+      if (entries.length < maxEntries) return true;
+      return score > entries[entries.length - 1].score;
+    },
+
+    async submit(name, score) {
+      const sent = {
+        name: sanitizeName(name) || "???",
+        score: Math.max(0, Math.floor(score)),
+      };
+      const data = await request({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sent),
+      });
+      const entries = toEntries(data.leaderboard);
+      // someone may have taken the last place since `qualifies` said yes
+      const rank = data.added ? data.rank : null;
+      const entry = rank ? entries[rank - 1] : { id: null, ...sent };
+      return { entry, rank, entries };
+    },
+  };
+}
+
+const leaderboard = createRemoteLeaderboard();
 export default leaderboard;

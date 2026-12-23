@@ -1,7 +1,9 @@
 import {
+  API_URL,
   MAX_ENTRIES,
   NAME_MAX,
   createLocalLeaderboard,
+  createRemoteLeaderboard,
   sanitizeName,
 } from "../leaderboard";
 
@@ -111,5 +113,82 @@ describe("local leaderboard", () => {
     };
     const lb = createLocalLeaderboard({ storage });
     await expect(lb.submit("amy", 10)).resolves.toMatchObject({ rank: 1 });
+  });
+});
+
+/** Stands in for fetch: always answers `body` with `status`, remembering the calls. */
+function fakeServer(body, status = 200) {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, ...options });
+    return { ok: status < 400, status, json: async () => body };
+  };
+  return { calls, fetchImpl };
+}
+
+const rows = (...scores) =>
+  scores.map((score, i) => ({ rank: i + 1, id: i + 1, name: "P" + (i + 1), score }));
+
+describe("remote leaderboard", () => {
+  test("reads the top from the API", async () => {
+    const { calls, fetchImpl } = fakeServer({ leaderboard: rows(900, 500) });
+    const lb = createRemoteLeaderboard({ fetchImpl });
+    expect(await lb.getTop()).toEqual([
+      { id: "1", name: "P1", score: 900 },
+      { id: "2", name: "P2", score: 500 },
+    ]);
+    expect(await lb.getTop(1)).toHaveLength(1);
+    expect(calls[0].url).toBe(API_URL);
+    expect(calls[0].method).toBeUndefined(); // a plain GET
+  });
+
+  test("qualifies against the server's board", async () => {
+    const full = rows(...Array.from({ length: MAX_ENTRIES }, (_, i) => 1000 - i * 100));
+    const lb = createRemoteLeaderboard(fakeServer({ leaderboard: full }));
+    expect(await lb.qualifies(100)).toBe(false); // ties the last place
+    expect(await lb.qualifies(101)).toBe(true);
+    expect(await lb.qualifies(0)).toBe(false);
+  });
+
+  test("submits a clean name and points at the saved row", async () => {
+    const { calls, fetchImpl } = fakeServer(
+      { added: true, rank: 2, leaderboard: rows(900, 700) },
+      201,
+    );
+    const lb = createRemoteLeaderboard({ fetchImpl });
+    const { entry, rank, entries } = await lb.submit("  amy<> ", 700.9);
+    expect(JSON.parse(calls[0].body)).toEqual({ name: "AMY", score: 700 });
+    expect(calls[0].method).toBe("POST");
+    expect(rank).toBe(2);
+    expect(entry).toBe(entries[1]);
+    expect(entry.id).toBe("2");
+  });
+
+  test("a score that no longer makes the cut highlights nothing", async () => {
+    const lb = createRemoteLeaderboard(
+      fakeServer({ added: false, rank: null, leaderboard: rows(900) }),
+    );
+    const { entry, rank } = await lb.submit("amy", 5);
+    expect(rank).toBeNull();
+    expect(entry.id).toBeNull();
+  });
+
+  test("rejects with the status when the server refuses", async () => {
+    const lb = createRemoteLeaderboard(fakeServer({}, 429));
+    await expect(lb.submit("amy", 10)).rejects.toMatchObject({ status: 429 });
+  });
+
+  test("rejects an answer that is not a leaderboard", async () => {
+    const lb = createRemoteLeaderboard(fakeServer({ hello: "world" }));
+    await expect(lb.getTop()).rejects.toThrow("unexpected answer");
+  });
+
+  test("gives up on a server that never answers", async () => {
+    const fetchImpl = (url, { signal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const lb = createRemoteLeaderboard({ fetchImpl, timeoutMs: 10 });
+    await expect(lb.getTop()).rejects.toThrow("aborted");
   });
 });

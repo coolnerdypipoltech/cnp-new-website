@@ -262,6 +262,7 @@ export function GameOverScreen({
   onRetry,
   onScores,
   onMenu,
+  offline = false,
 }) {
   return (
     <Overlay label="Game over" variant="result">
@@ -283,6 +284,11 @@ export function GameOverScreen({
         {Number(totalCoins).toLocaleString("en-US")} in your wallet
         {reviveCost > totalCoins ? ` · a revive costs ${reviveCost}` : ""}
       </p>
+      {offline && (
+        <p className="dg-note" role="status">
+          Couldn't reach the leaderboard
+        </p>
+      )}
       <div className="dg-row-btns">
         <Button tone="lime" onClick={onRetry} autoFocus>
           RETRY
@@ -304,6 +310,7 @@ export function GameOverScreen({
 export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry, onExit }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null); // why the last save failed
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -313,17 +320,34 @@ export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry, onEx
   const valid = sanitizeName(name).length > 0;
   const caret = Math.min(name.length, NAME_MAX - 1);
 
+  const failed = (err) => {
+    const why =
+      err?.status === 429 ? "Too many tries, wait a few seconds." : "Couldn't save your score.";
+    setError(`${why} Play again or Exit skips saving.`);
+    setBusy(false);
+  };
+
   const submit = async () => {
     if (!valid || busy) return;
     setBusy(true);
-    await onSubmit(name);
+    setError(null);
+    try {
+      await onSubmit(name);
+    } catch (err) {
+      failed(err);
+    }
   };
 
-  // "play again" and "exit game" keep a typed name (nobody types one to throw it away)
+  // "play again" and "exit game" keep a typed name (nobody types one to throw it
+  // away), except after a failed save: then they leave without trying again
   const leave = async (go) => {
     if (busy) return;
     setBusy(true);
-    await go(valid ? name : "");
+    try {
+      await go(valid && !error ? name : "");
+    } catch (err) {
+      failed(err);
+    }
   };
 
   return (
@@ -372,7 +396,8 @@ export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry, onEx
               if (e.key === "Enter") {
                 e.preventDefault();
                 submit();
-              } else if (e.key === "Escape") {
+              } else if (e.key === "Escape" && !busy) {
+                // not mid-save: it would still land and pull up the table later
                 onSkip();
               }
             }}
@@ -390,6 +415,11 @@ export function NameEntry({ score, result, rank, onSubmit, onSkip, onRetry, onEx
           EXIT GAME
         </Button>
       </div>
+      {error && (
+        <p className="dg-note dg-alert" role="alert">
+          {error}
+        </p>
+      )}
     </Overlay>
   );
 }
@@ -457,14 +487,20 @@ function ScoreTable({ rows, highlightId }) {
   );
 }
 
-export function ScoresScreen({ entries, highlightId, fromRun, onPlay, onBack }) {
+export function ScoresScreen({ entries, offline = false, highlightId, fromRun, onPlay, onBack }) {
   const rows = Array.from({ length: Math.max(MAX_ENTRIES, entries.length) }, (_, i) => entries[i] || null);
   return (
     <Overlay label="High scores" variant="scores">
       <div>
         <h2 className="dg-h2">LEADERBOARD</h2>
-        <p className="dg-sub">
-          Can you claim the <b>#1 SPOT</b>?
+        <p className="dg-sub" role={offline ? "status" : undefined}>
+          {offline ? (
+            "Couldn't load the leaderboard. Try again later."
+          ) : (
+            <>
+              Can you claim the <b>#1 SPOT</b>?
+            </>
+          )}
         </p>
       </div>
       <ScoreTable rows={rows} highlightId={highlightId} />

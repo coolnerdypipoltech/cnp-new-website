@@ -30,7 +30,7 @@ const post = (body, raw = false) =>
 test("GET returns an empty board at first", async () => {
   const res = await fetch(base);
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.equal(res.headers.get("access-control-allow-origin"), null);
   assert.deepEqual(await res.json(), { leaderboard: [] });
 });
 
@@ -40,7 +40,7 @@ test("POST adds a score and GET returns it", async () => {
   const data = await res.json();
   assert.equal(data.added, true);
   assert.equal(data.rank, 1);
-  assert.deepEqual(data.leaderboard, [{ rank: 1, name: "ANA", score: 1200 }]);
+  assert.deepEqual(data.leaderboard, [{ rank: 1, id: 1, name: "ANA", score: 1200 }]);
 
   const got = await (await fetch(base)).json();
   assert.deepEqual(got.leaderboard, data.leaderboard);
@@ -59,6 +59,7 @@ test("POST of a score that does not make the top answers 200 added:false", async
 test("bad input gets a 400", async () => {
   assert.equal((await post({ name: "A", score: "lots" })).status, 400);
   assert.equal((await post({ name: "A" })).status, 400);
+  assert.equal((await post({ name: "HACK", score: 999_999 })).status, 400);
   assert.equal((await post("{not json", true)).status, 400);
   assert.equal((await post("[1,2]", true)).status, 400);
 });
@@ -77,5 +78,20 @@ test("unknown path is 404, other methods 405, OPTIONS 204", async () => {
 
   const pre = await fetch(base, { method: "OPTIONS" });
   assert.equal(pre.status, 204);
-  assert.match(pre.headers.get("access-control-allow-methods"), /POST/);
+  assert.equal(pre.headers.get("access-control-allow-methods"), null);
+});
+
+test("CORS headers are sent only when an origin is configured", async () => {
+  const origin = "http://localhost:3000";
+  const dev = createLeaderboardServer({ leaderboard, corsOrigin: origin });
+  await new Promise((resolve) => dev.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${dev.address().port}/leaderboard`;
+    const pre = await fetch(url, { method: "OPTIONS" });
+    assert.equal(pre.headers.get("access-control-allow-origin"), origin);
+    assert.match(pre.headers.get("access-control-allow-methods"), /POST/);
+  } finally {
+    dev.closeAllConnections();
+    dev.close();
+  }
 });

@@ -251,6 +251,14 @@
   letter-spacing: -0.01em;
   color: rgba(255, 255, 255, 0.7);
 }
+/* a failed save: pinned to the foot of the card so nothing above it moves */
+.dg-alert {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(14 * var(--u));
+  color: var(--dg-coral);
+}
 
 /* ---- title -------------------------------------------------------------- */
 
